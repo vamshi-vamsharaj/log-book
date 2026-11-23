@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
+import { assertNotDemoUserForDestructiveAction } from "@/features/demo/demo.guard";
 import { updateExpenseSchema } from "@/features/expenses/validations/expense.validation";
 import * as expenseService from "@/features/expenses/services/expense.service";
 
@@ -36,6 +37,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const user = await requireApiUser();
+    assertNotDemoUserForDestructiveAction(user, "Deleting expense records");
     const { id } = await params;
     const result = await expenseService.deleteExpense(user.id, id);
     return NextResponse.json(result);
