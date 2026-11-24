@@ -1,8 +1,9 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
+import { assertNotDemoUserForDestructiveAction } from "@/features/demo/demo.guard";
 import { updateReminderSchema } from "@/features/tasks/schemas/reminder.schema";
 import * as reminderService from "@/features/tasks/services/reminder.service";
 
@@ -38,6 +39,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const user = await requireApiUser();
+    assertNotDemoUserForDestructiveAction(user, "Clearing reminders");
     const { id } = await params;
     await reminderService.clearReminder(user.id, id);
 
