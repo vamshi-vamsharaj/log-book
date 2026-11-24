@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
+import { assertNotDemoUserForDestructiveAction } from "@/features/demo/demo.guard";
 import { updateTaskSchema } from "@/features/tasks/validations/task.validation";
 import * as taskService from "@/features/tasks/services/task.service";
 
@@ -36,6 +37,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const user = await requireApiUser();
+    assertNotDemoUserForDestructiveAction(user, "Deleting tasks");
     const { id } = await params;
     await taskService.deleteTask(user.id, id);
     return NextResponse.json({ success: true });
