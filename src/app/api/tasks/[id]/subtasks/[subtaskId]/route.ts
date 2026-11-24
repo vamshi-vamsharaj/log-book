@@ -1,8 +1,9 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
+import { assertNotDemoUserForDestructiveAction } from "@/features/demo/demo.guard";
 import { updateSubtaskSchema } from "@/features/tasks/schemas/subtask.schema";
 import * as subtaskService from "@/features/tasks/services/subtask.service";
 
@@ -26,6 +27,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const user = await requireApiUser();
+    assertNotDemoUserForDestructiveAction(user, "Deleting subtasks");
     const { id, subtaskId } = await params;
     await subtaskService.deleteSubtask(user.id, id, subtaskId);
 
