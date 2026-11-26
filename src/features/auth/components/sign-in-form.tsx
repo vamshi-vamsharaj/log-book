@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { signInSchema, type SignInInput } from "@/features/auth/validations";
 import { authClient } from "@/lib/auth-client";
+import { DemoButton } from "@/features/demo/components/demo-button";
 
 const GOOGLE_ENABLED =
   Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) &&
@@ -184,6 +185,23 @@ export function SignInForm() {
           </Button>
         </form>
       </Form>
+
+      <div className="relative my-4">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t" />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-background px-2 text-muted-foreground">Demo Access</span>
+        </div>
+      </div>
+      <DemoButton
+        variant="outline"
+        size="default"
+        className="w-full border-amber-500/40 bg-amber-500/5 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400"
+        redirectTo={redirectTo}
+      >
+        Explore Live Demo (1-Click)
+      </DemoButton>
     </div>
   );
 }
