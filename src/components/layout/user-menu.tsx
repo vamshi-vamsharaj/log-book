@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient, useSession } from "@/lib/auth-client";
+import { isDemoUser } from "@/features/demo/demo.guard";
 
 function getInitials(name: string): string {
   return name
@@ -56,7 +57,14 @@ export function UserMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="flex flex-col">
-          <span className="text-sm font-medium">{name}</span>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">{name}</span>
+            {isDemoUser(session.user) && (
+              <span className="rounded-xs bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-bold text-amber-600 dark:text-amber-400">
+                DEMO
+              </span>
+            )}
+          </div>
           <span className="text-xs font-normal text-muted-foreground">{email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
