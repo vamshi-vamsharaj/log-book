@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Play, Sparkles, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, CheckCircle2, Sparkles, ShieldCheck, Zap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DemoButton } from "@/features/demo/components/demo-button";
 
 export function LandingHero() {
   return (
@@ -58,17 +59,13 @@ export function LandingHero() {
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
-            <Button
-              asChild
-              variant="outline"
+            <DemoButton
               size="lg"
-              className="h-12 border-border/80 px-7 text-base font-medium hover:bg-accent"
+              variant="outline"
+              className="h-12 border-amber-500/40 bg-amber-500/10 px-7 text-base font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
             >
-              <a href="#demo">
-                <Play className="mr-2 h-4 w-4 text-primary fill-primary/20" />
-                Explore Interactive Demo
-              </a>
-            </Button>
+              Explore Live Demo
+            </DemoButton>
           </div>
 
           {/* Trust points */}
