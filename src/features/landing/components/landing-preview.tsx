@@ -21,6 +21,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DemoButton } from "@/features/demo/components/demo-button";
 import { cn } from "@/lib/utils";
 
 type PreviewTab = "planner" | "calendar" | "expenses";
@@ -240,8 +241,22 @@ export function LandingPreview() {
           </p>
         </div>
 
+        {/* Live Demo Callout */}
+        <div className="mt-8 mb-4 flex flex-col items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/40 p-3.5 sm:flex-row sm:px-5">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-semibold text-foreground">Want to test the full app?</span>
+            <span className="text-muted-foreground hidden sm:inline">
+              Launch into the fully working dashboard with sample tasks & expenses in 1 click.
+            </span>
+          </div>
+          <DemoButton size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs">
+            Launch Live Demo
+          </DemoButton>
+        </div>
+
         {/* Dashboard Shell Frame */}
-        <div className="mt-10 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl transition-all">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl transition-all">
           {/* Mac window header */}
           <div className="flex flex-wrap items-center justify-between border-b border-border/70 bg-muted/40 px-4 py-3">
             <div className="flex items-center gap-2">
