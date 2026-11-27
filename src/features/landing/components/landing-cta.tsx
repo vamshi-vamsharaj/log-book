@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoButton } from "@/features/demo/components/demo-button";
 
 export function LandingCta() {
   return (
@@ -35,9 +36,13 @@ export function LandingCta() {
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
-            <Button asChild variant="outline" size="lg" className="h-12 px-8 text-base font-medium">
-              <Link href="/sign-in">Sign In to Account</Link>
-            </Button>
+            <DemoButton
+              size="lg"
+              variant="outline"
+              className="h-12 border-amber-500/40 bg-amber-500/10 px-8 text-base font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+            >
+              Explore Live Demo
+            </DemoButton>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground sm:text-sm">
