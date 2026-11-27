@@ -6,6 +6,7 @@ import { ArrowRight, Layers, Menu, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { DemoButton } from "@/features/demo/components/demo-button";
 import { APP_NAME } from "@/constants";
 
 interface LandingNavbarProps {
@@ -56,6 +57,13 @@ export function LandingNavbar({ isAuthenticated = false }: LandingNavbarProps) {
         {/* Desktop Actions */}
         <div className="hidden items-center gap-3 md:flex">
           <ThemeToggle />
+          <DemoButton
+            size="sm"
+            variant="outline"
+            className="border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+          >
+            Live Demo
+          </DemoButton>
           {isAuthenticated ? (
             <Button asChild size="sm" className="gap-1.5 shadow-xs">
               <Link href="/dashboard">
@@ -107,6 +115,12 @@ export function LandingNavbar({ isAuthenticated = false }: LandingNavbarProps) {
               </a>
             ))}
             <div className="mt-4 flex flex-col gap-2 border-t border-border/60 pt-4">
+              <DemoButton
+                variant="outline"
+                className="w-full justify-center border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+              >
+                Explore Live Demo
+              </DemoButton>
               {isAuthenticated ? (
                 <Button asChild className="w-full justify-center">
                   <Link href="/dashboard">Go to Dashboard</Link>
