@@ -73,6 +73,11 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
     <div
       role="button"
       tabIndex={0}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", task.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
       onClick={() => onClick(task)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onClick(task)}
       onMouseEnter={() => setHovered(true)}
