@@ -77,16 +77,21 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
     <div
       role="button"
       tabIndex={0}
+      draggable={!editing}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", task.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
       onClick={() => !editing && onOpen(task)}
       onKeyDown={(e) => {
         if (!editing && (e.key === "Enter" || e.key === " ")) onOpen(task);
       }}
       className={cn(
         "group/row animate-in fade-in slide-in-from-top-0.5 relative flex items-start gap-2.5 rounded-lg px-2.5 py-2 duration-150",
-        "transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none",
+        "transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none cursor-grab active:cursor-grabbing",
       )}
     >
-      <GripVertical className="mt-[3px] h-4 w-4 shrink-0 cursor-grab text-transparent transition-colors group-hover/row:text-muted-foreground/35" />
+      <GripVertical className="mt-[3px] h-4 w-4 shrink-0 text-muted-foreground/30 transition-colors group-hover/row:text-muted-foreground/70" />
 
       <button
         type="button"
