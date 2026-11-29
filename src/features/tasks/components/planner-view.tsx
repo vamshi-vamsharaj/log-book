@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { BreakDownDialog } from "@/features/tasks/components/break-down-dialog";
 import { MoveMenu } from "@/features/tasks/components/move-menu";
 import { PeriodHeader } from "@/features/tasks/components/period-header";
-import { RecommendationsPanel } from "@/features/tasks/components/recommendations-panel";
 import { TaskPeek } from "@/features/tasks/components/task-peek";
 import { TaskRow } from "@/features/tasks/components/task-row";
 import { UnscheduledSidebar } from "@/features/calendar/components/unscheduled-sidebar";
@@ -89,9 +88,6 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
     }
   }
 
-  const activeTasks = (tasks ?? []).filter((t) => !t.completed);
-  const completedTasks = (tasks ?? []).filter((t) => t.completed);
-
   return (
     <div className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-1 overflow-hidden">
       {/* ── Main Planner Column ────────────────────────────────────── */}
@@ -164,8 +160,6 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
             <p className="text-xs font-medium text-destructive">{createTask.error.message}</p>
           ) : null}
 
-          {level !== "YEAR" ? <RecommendationsPanel level={level} periodKey={periodKey} /> : null}
-
           {isLoading ? (
             <div className="space-y-1">
               <RowSkeleton />
@@ -180,15 +174,15 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
             </p>
           ) : null}
 
-          {!isLoading && !isError && activeTasks.length === 0 && completedTasks.length === 0 ? (
+          {!isLoading && !isError && (tasks ?? []).length === 0 ? (
             <div className="rounded-lg border border-dashed border-border/60 p-10 text-center">
               <p className="text-sm text-muted-foreground">Nothing here yet. Add your first task above.</p>
             </div>
           ) : null}
 
-          {activeTasks.length > 0 ? (
+          {(tasks ?? []).length > 0 ? (
             <div className="space-y-0.5">
-              {activeTasks.map((task) => (
+              {(tasks ?? []).map((task) => (
                 <TaskRowWithActions
                   key={task.id}
                   task={task}
@@ -201,28 +195,6 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
                 />
               ))}
             </div>
-          ) : null}
-
-          {completedTasks.length > 0 ? (
-            <details className="group">
-              <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">
-                {completedTasks.length} completed
-              </summary>
-              <div className="mt-1 space-y-0.5">
-                {completedTasks.map((task) => (
-                  <TaskRowWithActions
-                    key={task.id}
-                    task={task}
-                    level={level}
-                    onToggleComplete={(id, completed) => updateTask.mutate({ id, completed })}
-                    onTitleCommit={(id, title) => updateTask.mutate({ id, title })}
-                    onOpen={setOpenTask}
-                    onBreakDown={() => setBreakDownTaskId(task.id)}
-                    onDelete={() => deleteTask.mutate(task.id)}
-                  />
-                ))}
-              </div>
-            </details>
           ) : null}
 
           <TaskPeek

@@ -1,8 +1,9 @@
-import type { NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
+import { assertNotDemoUserForDestructiveAction } from "@/features/demo/demo.guard";
 import { updateLabelSchema } from "@/features/tasks/schemas/taxonomy.schema";
 import * as taxonomyService from "@/features/tasks/services/taxonomy.service";
 
@@ -26,6 +27,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const user = await requireApiUser();
+    assertNotDemoUserForDestructiveAction(user, "Deleting labels");
     const { id } = await params;
     await taxonomyService.deleteLabel(user.id, id);
 
