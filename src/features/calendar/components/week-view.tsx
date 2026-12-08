@@ -84,8 +84,10 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
                 e.dataTransfer.dropEffect = "move";
                 if (dragOverDate !== dateKey) setDragOverDate(dateKey);
               }}
-              onDragLeave={() => {
-                if (dragOverDate === dateKey) setDragOverDate(null);
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  if (dragOverDate === dateKey) setDragOverDate(null);
+                }
               }}
               onDrop={(e) => {
                 e.preventDefault();
@@ -96,7 +98,7 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
                 }
               }}
               className={cn(
-                "group/col border-r border-border last:border-r-0 p-2 cursor-pointer transition-colors min-h-[300px]",
+                "group/col min-w-0 border-r border-border last:border-r-0 p-2 cursor-pointer transition-colors min-h-[300px]",
                 isToday ? "bg-primary/5" : "hover:bg-accent/20",
                 isDraggingOver && "ring-2 ring-primary ring-inset bg-primary/10",
               )}
