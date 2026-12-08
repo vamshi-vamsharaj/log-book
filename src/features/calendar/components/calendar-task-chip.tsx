@@ -16,20 +16,22 @@ interface CalendarTaskChipProps {
   task: CalendarTaskDTO;
   /** The date key ("YYYY-MM-DD") of the calendar cell or column where this chip is rendered */
   cellDate?: string;
-  /** Show compact title-only layout (used in Month view grid) */
+  /** Show compact layout (used in Month view grid) */
   compact?: boolean;
   onClick: (task: CalendarTaskDTO) => void;
 }
 
 /**
- * A task pill rendered inside a calendar cell.
+ * A task card rendered inside a calendar cell.
+ * - Always displays the full task title without truncation.
  * - Completed tasks get a strikethrough + muted colour.
- * - Original past date uncompleted tasks get a rose left border + "Not completed" badge.
- * - Carried-forward tasks on today get an amber left border + "Carried over" badge.
+ * - Original past date uncompleted tasks get a rose left border + "Not done" badge.
+ * - Carried-forward tasks get an amber left border + "Carried" / "carried over" badge.
  * - Skipped tasks get an amber/yellow "skipped" badge with unskip option.
  */
 export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarTaskChipProps) {
   const [hovered, setHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const updateTask = useCalendarUpdateTask();
   const skipTask = useSkipTask();
   const unskipTask = useUnskipTask();
@@ -69,29 +71,38 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
     unskipTask.mutate(task.id);
   }
 
+  const hasCompactBadges =
+    compact && (isOriginalPastUncompleted || isCarriedForward || (isSkipped && !task.completed));
+
   return (
     <div
       role="button"
       tabIndex={0}
       draggable
       onDragStart={(e) => {
+        setIsDragging(true);
         e.dataTransfer.setData("text/plain", task.id);
         e.dataTransfer.effectAllowed = "move";
       }}
+      onDragEnd={() => setIsDragging(false)}
       onClick={() => onClick(task)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onClick(task)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       title={
         isOriginalPastUncompleted
-          ? `Scheduled for ${task.scheduledDate} but was not completed • Carried forward`
+          ? `${task.title} — Scheduled for ${task.scheduledDate}, not completed`
           : isCarriedForward
-            ? `Carried forward from ${task.originalDate}`
-            : task.title
+            ? `${task.title} — Carried forward from ${task.originalDate}`
+            : task.scheduledTime
+              ? `${formatTime(task.scheduledTime)} · ${task.title}`
+              : task.title
       }
       className={cn(
-        "group/chip relative flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition-all duration-150",
+        "group/chip relative flex min-w-0 cursor-pointer select-none items-start rounded-md transition-all duration-150",
+        compact ? "gap-1.5 px-1.5 py-1 text-[11px]" : "gap-1.5 px-2 py-1.5 text-xs",
         "border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        isDragging && "opacity-45",
         task.completed
           ? "border-border/40 bg-muted/50 text-muted-foreground/60"
           : isOriginalPastUncompleted
@@ -109,7 +120,7 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
         aria-label={task.completed ? "Mark as not done" : "Mark as done"}
         onClick={handleToggleComplete}
         className={cn(
-          "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-all",
+          "mt-[2px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-all",
           task.completed
             ? "border-primary bg-primary text-primary-foreground"
             : isOriginalPastUncompleted
@@ -120,45 +131,51 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
         {task.completed && <Check className="h-2 w-2" strokeWidth={3} />}
       </button>
 
-      {/* Task info */}
+      {/* Task info — full wrapping title */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 overflow-hidden">
-          <span
-            className={cn(
-              "truncate leading-tight",
-              task.completed && "line-through",
-              isSkipped && !task.completed && "opacity-60",
-            )}
-          >
-            {!compact && task.scheduledTime ? (
-              <span className="mr-1 font-medium opacity-70">{formatTime(task.scheduledTime)}</span>
+        <p
+          className={cn(
+            "whitespace-normal break-words leading-snug",
+            task.completed && "line-through",
+            isSkipped && !task.completed && "opacity-60",
+          )}
+        >
+          {!compact && task.scheduledTime ? (
+            <span className="mr-1 font-medium opacity-70">{formatTime(task.scheduledTime)}</span>
+          ) : null}
+          {task.title}
+        </p>
+
+        {/* Compact status badges placed cleanly below title */}
+        {hasCompactBadges ? (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            {isOriginalPastUncompleted ? (
+              <span
+                title="Not completed on this day"
+                className="inline-flex items-center rounded bg-rose-100 px-1 py-px text-[9px] font-semibold leading-none text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
+              >
+                Not done
+              </span>
             ) : null}
-            {task.title}
-          </span>
-
-          {/* Compact tags for Month view */}
-          {compact && isOriginalPastUncompleted ? (
-            <span
-              title="Not completed on this day"
-              className="inline-flex shrink-0 items-center rounded bg-rose-100 px-1 py-px text-[9px] font-semibold text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
-            >
-              Not done
-            </span>
-          ) : null}
-
-          {compact && isCarriedForward ? (
-            <span
-              title={`Carried over from ${task.originalDate}`}
-              className="inline-flex shrink-0 items-center rounded bg-amber-100 px-1 py-px text-[9px] font-semibold text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
-            >
-              Carried
-            </span>
-          ) : null}
-        </div>
+            {isCarriedForward ? (
+              <span
+                title={`Carried over from ${task.originalDate}`}
+                className="inline-flex items-center rounded bg-amber-100 px-1 py-px text-[9px] font-semibold leading-none text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
+              >
+                Carried
+              </span>
+            ) : null}
+            {isSkipped && !task.completed ? (
+              <span className="inline-flex items-center rounded bg-amber-100/90 px-1 py-px text-[9px] font-medium leading-none text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                Skipped
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Detailed tags for Week / Day / Agenda view */}
         {!compact && (
-          <div className="flex flex-wrap items-center gap-1.5 opacity-80">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 opacity-80">
             {task.estimatedMinutes ? (
               <span className="inline-flex items-center gap-0.5 text-muted-foreground">
                 <Clock className="h-2.5 w-2.5" />
@@ -200,18 +217,21 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
         )}
       </div>
 
-      {/* Skip / Unskip button on hover */}
+      {/* Skip / Unskip floating hover button so text never shifts */}
       {hovered && !task.completed && (
-        <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="absolute right-1 top-1 flex items-center gap-0.5 rounded bg-card/95 p-0.5 shadow-xs backdrop-blur-xs"
+          onClick={(e) => e.stopPropagation()}
+        >
           {!isSkipped ? (
             <button
               type="button"
               aria-label="Skip task"
               onClick={handleSkip}
               title="Skip this task"
-              className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/60 transition-colors hover:bg-accent hover:text-amber-600"
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-accent hover:text-amber-600"
             >
-              <SkipForward className="h-3 w-3" />
+              <SkipForward className="h-2.5 w-2.5" />
             </button>
           ) : (
             <button
@@ -221,7 +241,7 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
               title="Unskip task (resume)"
               className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-amber-600 transition-colors hover:bg-amber-100 hover:text-amber-800 dark:hover:bg-amber-950/60 dark:hover:text-amber-300"
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-2.5 w-2.5" />
             </button>
           )}
         </div>
