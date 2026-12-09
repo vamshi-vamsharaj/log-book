@@ -99,9 +99,13 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask }: 
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
-          setIsDraggingOver(true);
+          if (!isDraggingOver) setIsDraggingOver(true);
         }}
-        onDragLeave={() => setIsDraggingOver(false)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsDraggingOver(false);
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
           setIsDraggingOver(false);
