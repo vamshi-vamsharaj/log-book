@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
+import { useResizableWidth } from "@/hooks/use-resizable-width";
 import { formatDuration } from "@/features/calendar/utils";
 import {
   useCalendarDeleteTask,
@@ -37,7 +38,16 @@ export function UnscheduledSidebar({
 }: UnscheduledSidebarProps) {
   const [newTitle, setNewTitle] = useState("");
   const [isDragOver, setIsDragOver] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const today = localDateKey();
+
+  const { width, isResizing, handlePointerDown, resetWidth } = useResizableWidth({
+    storageKey: "logbook:unscheduled-sidebar-width",
+    defaultWidth: 320,
+    minWidth: 240,
+    maxWidth: 520,
+    side: "left",
+  });
 
   const { data: tasks, isLoading } = useUnscheduledTasks();
   const createTask = useCreateUnscheduledTask();
@@ -48,7 +58,7 @@ export function UnscheduledSidebar({
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    setIsDragOver(true);
+    if (!isDragOver) setIsDragOver(true);
   }
 
   function handleDragLeave(e: React.DragEvent) {
@@ -70,11 +80,11 @@ export function UnscheduledSidebar({
     e?.preventDefault();
     const trimmed = newTitle.trim();
     if (!trimmed || createTask.isPending) return;
+    setNewTitle("");
     try {
       await createTask.mutateAsync({ title: trimmed });
-      setNewTitle("");
     } catch {
-      // error handled by mutation
+      // error handled by mutation rollback
     }
   }
 
@@ -98,15 +108,39 @@ export function UnscheduledSidebar({
   return (
     <aside
       aria-label="Unscheduled tasks holding area"
+      style={{ width }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        "relative flex w-80 shrink-0 flex-col border-l border-border bg-card/60 backdrop-blur-sm transition-all duration-200",
-        "h-full overflow-hidden",
+        "relative flex shrink-0 flex-col border-l border-border bg-card/60 backdrop-blur-sm",
+        "h-full max-w-[85vw] overflow-hidden sm:max-w-[70vw]",
+        !isResizing && "transition-[width] duration-150",
         isDragOver && "ring-2 ring-primary ring-inset bg-accent/30",
       )}
     >
+      {/* ── Left-edge Drag Resize Handle ───────────────────────────── */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize unscheduled sidebar"
+        title="Drag to adjust width (double-click to reset)"
+        onPointerDown={handlePointerDown}
+        onDoubleClick={resetWidth}
+        className={cn(
+          "group/resize absolute inset-y-0 left-0 z-20 flex w-2 cursor-col-resize items-center justify-center transition-colors",
+          "hover:bg-primary/20 active:bg-primary/35",
+          isResizing && "bg-primary/35",
+        )}
+      >
+        <div
+          className={cn(
+            "h-8 w-0.5 rounded-full bg-border transition-colors group-hover/resize:bg-primary",
+            isResizing && "bg-primary",
+          )}
+        />
+      </div>
+
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
@@ -147,17 +181,7 @@ export function UnscheduledSidebar({
       </div>
 
       {/* ── Tasks List ─────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {isDragOver ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary/60 bg-primary/10 py-8 px-4 text-center text-xs font-semibold text-primary transition-all">
-            <Inbox className="mb-2 h-6 w-6 animate-bounce" />
-            <span>Drop here to unschedule task</span>
-            <span className="mt-1 text-[11px] font-normal text-muted-foreground">
-              Will be moved from schedule into this holding area
-            </span>
-          </div>
-        ) : null}
-
+      <div className="relative flex-1 overflow-y-auto p-3 space-y-2">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-10 gap-2 text-xs text-muted-foreground">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
@@ -171,21 +195,22 @@ export function UnscheduledSidebar({
               tabIndex={0}
               draggable
               onDragStart={(e) => {
+                setDraggingId(task.id);
                 e.dataTransfer.setData("text/plain", task.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
+              onDragEnd={() => setDraggingId(null)}
               onClick={() => onTaskClick(task)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onTaskClick(task)}
               className={cn(
                 "group relative flex items-start gap-2 rounded-lg border border-border/60 bg-card p-2.5 text-xs transition-all",
                 "cursor-grab active:cursor-grabbing hover:border-border hover:shadow-xs",
                 "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                draggingId === task.id && "opacity-45",
               )}
             >
-              {/* Drag Handle */}
               <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/30 transition-colors group-hover:text-muted-foreground/70" />
 
-              {/* Complete button */}
               <button
                 type="button"
                 aria-label="Mark task done"
@@ -195,9 +220,8 @@ export function UnscheduledSidebar({
                 {task.completed && <Check className="h-2 w-2 text-primary" strokeWidth={3} />}
               </button>
 
-              {/* Title & Metadata */}
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-foreground leading-snug line-clamp-2">
+                <p className="font-medium text-foreground leading-snug whitespace-normal break-words">
                   {task.title}
                 </p>
                 {task.estimatedMinutes ? (
@@ -208,13 +232,12 @@ export function UnscheduledSidebar({
                 ) : null}
               </div>
 
-              {/* Quick Actions */}
-              <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+              <div className="absolute right-1.5 top-1.5 hidden items-center gap-1 rounded-md border border-border/60 bg-card/95 px-1 py-0.5 shadow-xs backdrop-blur-xs group-hover:flex group-focus-within:flex">
                 <button
                   type="button"
                   title="Schedule for Today"
                   onClick={(e) => handleScheduleToday(task, e)}
-                  className="flex h-6 items-center gap-1 rounded bg-primary/10 px-1.5 text-[10px] font-medium text-primary hover:bg-primary/20"
+                  className="flex h-5 items-center gap-1 rounded bg-primary/10 px-1.5 text-[10px] font-medium text-primary hover:bg-primary/20"
                 >
                   <CalendarPlus className="h-3 w-3" />
                   Today
@@ -223,7 +246,7 @@ export function UnscheduledSidebar({
                   type="button"
                   title="Delete task"
                   onClick={(e) => handleDelete(task, e)}
-                  className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -241,11 +264,18 @@ export function UnscheduledSidebar({
             </p>
           </div>
         )}
+
+        {isDragOver ? (
+          <div className="pointer-events-none sticky bottom-0 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/70 bg-background/95 px-3 py-3 text-xs font-semibold text-primary shadow-sm backdrop-blur-xs">
+            <Inbox className="h-4 w-4 shrink-0" />
+            <span>Drop to unschedule task</span>
+          </div>
+        ) : null}
       </div>
 
       {/* ── Footer / Drag Tip ──────────────────────────────────────── */}
       <div className="border-t border-border/60 bg-muted/20 px-3.5 py-2.5 text-[11px] text-muted-foreground leading-relaxed">
-        <span className="font-medium text-foreground/80">💡 Tip:</span> Drag tasks between today&apos;s plan/calendar and this inbox at any time.
+        <span className="font-medium text-foreground/80">💡 Tip:</span> Drag the left border to resize, or drag tasks between your schedule and inbox.
       </div>
     </aside>
   );
