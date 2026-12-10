@@ -7,17 +7,27 @@ import { SidebarGroup } from "@/components/layout/sidebar-group";
 import { Button } from "@/components/ui/button";
 import { NAVIGATION_GROUPS } from "@/config/navigation";
 import { APP_NAME } from "@/constants";
+import { useResizableWidth } from "@/hooks/use-resizable-width";
 import { useSidebarCollapsed } from "@/hooks/use-sidebar-collapsed";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
   const { collapsed, toggle } = useSidebarCollapsed();
+  const { width, isResizing, handlePointerDown, resetWidth } = useResizableWidth({
+    storageKey: "logbook:sidebar-width",
+    defaultWidth: 256,
+    minWidth: 180,
+    maxWidth: 380,
+    side: "right",
+  });
 
   return (
     <aside
+      style={collapsed ? undefined : { width }}
       className={cn(
-        "hidden shrink-0 flex-col border-r bg-background transition-all duration-200 md:flex",
-        collapsed ? "w-16" : "w-64",
+        "relative hidden shrink-0 flex-col border-r bg-background md:flex",
+        !isResizing && "transition-[width] duration-200",
+        collapsed && "w-16",
       )}
     >
       <div className="flex h-14 items-center justify-between gap-2 border-b px-3">
@@ -44,6 +54,23 @@ export function Sidebar() {
           <SidebarGroup key={group.key} group={group} collapsed={collapsed} />
         ))}
       </div>
+
+      {/* Right-edge resize handle when expanded */}
+      {!collapsed && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize navigation sidebar"
+          title="Drag to resize sidebar (double-click to reset)"
+          onPointerDown={handlePointerDown}
+          onDoubleClick={resetWidth}
+          className={cn(
+            "absolute inset-y-0 right-0 z-20 w-1.5 cursor-col-resize transition-colors",
+            "hover:bg-primary/30 active:bg-primary/50",
+            isResizing && "bg-primary/50",
+          )}
+        />
+      )}
     </aside>
   );
 }
