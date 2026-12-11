@@ -7,10 +7,11 @@ import {
   GripVertical,
   Inbox,
   Plus,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
@@ -37,6 +38,7 @@ export function UnscheduledSidebar({
   onTaskClick,
 }: UnscheduledSidebarProps) {
   const [newTitle, setNewTitle] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [isDragOver, setIsDragOver] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const today = localDateKey();
@@ -50,6 +52,12 @@ export function UnscheduledSidebar({
   });
 
   const { data: tasks, isLoading } = useUnscheduledTasks();
+  const filteredTasks = useMemo(() => {
+    const list = tasks ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((t) => t.title.toLowerCase().includes(q));
+  }, [tasks, searchQuery]);
   const createTask = useCreateUnscheduledTask();
   const scheduleTask = useScheduleTask();
   const updateTask = useCalendarUpdateTask();
@@ -160,8 +168,8 @@ export function UnscheduledSidebar({
         </button>
       </div>
 
-      {/* ── Quick Add Input ────────────────────────────────────────── */}
-      <div className="border-b border-border/60 p-3">
+      {/* ── Quick Add & Filter Input ──────────────────────────────── */}
+      <div className="space-y-2 border-b border-border/60 p-3">
         <form onSubmit={handleAdd} className="flex items-center gap-1.5">
           <input
             type="text"
@@ -178,6 +186,28 @@ export function UnscheduledSidebar({
             <Plus className="h-3.5 w-3.5" />
           </button>
         </form>
+        {(tasks?.length ?? 0) > 0 && (
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 h-3 w-3 text-muted-foreground/60" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter unscheduled tasks..."
+              className="h-7 w-full rounded-md border border-input/70 bg-background/70 pl-7 pr-7 text-[11px] text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear inbox filter"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-1.5 flex h-4 w-4 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── Tasks List ─────────────────────────────────────────────── */}
@@ -187,8 +217,8 @@ export function UnscheduledSidebar({
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
             Loading inbox...
           </div>
-        ) : tasks && tasks.length > 0 ? (
-          tasks.map((task) => (
+        ) : filteredTasks.length > 0 ? (
+          filteredTasks.map((task) => (
             <div
               key={task.id}
               role="button"
@@ -209,8 +239,10 @@ export function UnscheduledSidebar({
                 draggingId === task.id && "opacity-45",
               )}
             >
+              {/* Drag Handle */}
               <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/30 transition-colors group-hover:text-muted-foreground/70" />
 
+              {/* Complete button */}
               <button
                 type="button"
                 aria-label="Mark task done"
@@ -220,6 +252,7 @@ export function UnscheduledSidebar({
                 {task.completed && <Check className="h-2 w-2 text-primary" strokeWidth={3} />}
               </button>
 
+              {/* Title & Metadata */}
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-foreground leading-snug whitespace-normal break-words">
                   {task.title}
@@ -232,6 +265,7 @@ export function UnscheduledSidebar({
                 ) : null}
               </div>
 
+              {/* Floating Quick Actions (no layout shift on hover) */}
               <div className="absolute right-1.5 top-1.5 hidden items-center gap-1 rounded-md border border-border/60 bg-card/95 px-1 py-0.5 shadow-xs backdrop-blur-xs group-hover:flex group-focus-within:flex">
                 <button
                   type="button"
@@ -258,13 +292,18 @@ export function UnscheduledSidebar({
             <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-muted/50">
               <Inbox className="h-5 w-5 text-muted-foreground/50" />
             </div>
-            <p className="font-medium text-foreground">No unscheduled tasks</p>
+            <p className="font-medium text-foreground">
+              {searchQuery.trim() ? "No matching tasks" : "No unscheduled tasks"}
+            </p>
             <p className="mt-1 text-[11px] text-muted-foreground/80">
-              Add tasks here to hold them without assigning a date.
+              {searchQuery.trim()
+                ? "Try clearing or changing your filter query."
+                : "Add tasks here to hold them without assigning a date."}
             </p>
           </div>
         )}
 
+        {/* Non-shifting Drop Overlay */}
         {isDragOver ? (
           <div className="pointer-events-none sticky bottom-0 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/70 bg-background/95 px-3 py-3 text-xs font-semibold text-primary shadow-sm backdrop-blur-xs">
             <Inbox className="h-4 w-4 shrink-0" />
