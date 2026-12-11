@@ -176,7 +176,7 @@ export async function getTask(userId: string, taskId: string) {
 }
 
 export async function updateTask(userId: string, taskId: string, input: UpdateTaskInput) {
-  await assertOwnedActive(userId, taskId);
+  const existing = await assertOwnedActive(userId, taskId);
 
   const data: Record<string, unknown> = { ...input };
 
@@ -189,11 +189,8 @@ export async function updateTask(userId: string, taskId: string, input: UpdateTa
   if (input.remindAt !== undefined) {
     data.remindAt = input.remindAt ? new Date(input.remindAt) : null;
   }
-  if (input.scheduledDate !== undefined && input.scheduledDate !== null) {
-    const existing = await repo.findOwnedTask(userId, taskId);
-    if (existing?.level === "DAY") {
-      data.periodKey = input.scheduledDate;
-    }
+  if (input.scheduledDate !== undefined && input.scheduledDate !== null && existing.level === "DAY") {
+    data.periodKey = input.scheduledDate;
   }
 
   return repo.updateTask(taskId, data);
