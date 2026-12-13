@@ -38,6 +38,18 @@ function restoreSnapshot(queryClient: ReturnType<typeof useQueryClient>, snapsho
   }
 }
 
+function findTaskInSnapshot(snapshot: Snapshot, taskId: string): TaskDTO | undefined {
+  for (const [, list] of snapshot.tasks) {
+    const found = list?.find((t) => t.id === taskId);
+    if (found) return found;
+  }
+  for (const [, list] of snapshot.calendar) {
+    const found = list?.find((t) => t.id === taskId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 function patchTaskInCaches(
   queryClient: ReturnType<typeof useQueryClient>,
   taskId: string,
@@ -109,6 +121,7 @@ export function useCalendarUpdateTask() {
           : {}),
       }));
 
+      // Unscheduled list only shows incomplete tasks
       if (patch.completed === true) {
         queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) =>
           old?.filter((task) => task.id !== id),
@@ -237,7 +250,51 @@ export function useCalendarCreateTask() {
         scheduledDate,
         scheduledTime: scheduledTime || null,
       }),
-    onSuccess: () => {
+    onMutate: async ({ title, scheduledDate, scheduledTime }) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+      ]);
+      const snapshot = snapshotCaches(queryClient);
+      const today = localDateKey();
+      const now = new Date().toISOString();
+
+      const optimisticTask: CalendarTaskDTO = {
+        id: `temp-${Date.now()}`,
+        userId: "",
+        level: "DAY",
+        periodKey: scheduledDate,
+        order: 9999,
+        title,
+        description: null,
+        completed: false,
+        completedAt: null,
+        estimatedMinutes: null,
+        scheduledDate,
+        scheduledTime: scheduledTime || null,
+        remindAt: null,
+        sourceTaskId: null,
+        sourceLinkType: null,
+        skippedAt: null,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        subtasks: [],
+        isCarriedForward: scheduledDate < today,
+        originalDate: scheduledDate,
+      };
+
+      queryClient.setQueriesData<CalendarTaskDTO[]>(
+        { queryKey: ["calendar", "tasks"] },
+        (old) => (old ? [...old, optimisticTask] : [optimisticTask]),
+      );
+
+      return snapshot;
+    },
+    onError: (_err, _vars, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
@@ -262,7 +319,45 @@ export function useCreateUnscheduledTask() {
       title: string;
       estimatedMinutes?: number | null;
     }) => api.post<TaskDTO>("/api/tasks/unscheduled", { title, estimatedMinutes }),
-    onSuccess: () => {
+    onMutate: async ({ title, estimatedMinutes }) => {
+      await queryClient.cancelQueries({ queryKey: ["tasks", "unscheduled"] });
+      const snapshot = snapshotCaches(queryClient);
+      const now = new Date().toISOString();
+      const today = localDateKey();
+
+      const optimisticTask: TaskDTO = {
+        id: `temp-${Date.now()}`,
+        userId: "",
+        level: "DAY",
+        periodKey: today,
+        order: 0,
+        title,
+        description: null,
+        completed: false,
+        completedAt: null,
+        estimatedMinutes: estimatedMinutes ?? null,
+        scheduledDate: null,
+        scheduledTime: null,
+        remindAt: null,
+        sourceTaskId: null,
+        sourceLinkType: null,
+        skippedAt: null,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        subtasks: [],
+      };
+
+      queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) =>
+        old ? [optimisticTask, ...old] : [optimisticTask],
+      );
+
+      return snapshot;
+    },
+    onError: (_err, _vars, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
@@ -285,7 +380,101 @@ export function useScheduleTask() {
         scheduledDate,
         scheduledTime: scheduledTime ?? null,
       }),
-    onSuccess: () => {
+    onMutate: async ({ id, scheduledDate, scheduledTime }) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["tasks", "unscheduled"] }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+      ]);
+
+      const snapshot = snapshotCaches(queryClient);
+      const foundTask = findTaskInSnapshot(snapshot, id);
+      const today = localDateKey();
+
+      if (!foundTask) {
+        return snapshot;
+      }
+
+      const nextTime = scheduledTime !== undefined ? scheduledTime : null;
+      const updatedBase: TaskDTO = {
+        ...foundTask,
+        scheduledDate,
+        scheduledTime: nextTime,
+        ...(scheduledDate !== null && foundTask.level === "DAY"
+          ? { periodKey: scheduledDate }
+          : {}),
+      };
+
+      if (scheduledDate === null) {
+        // Moving from Calendar / Day Planner -> Unscheduled Inbox
+        queryClient.setQueriesData<CalendarTaskDTO[]>(
+          { queryKey: ["calendar", "tasks"] },
+          (old) => old?.filter((t) => t.id !== id),
+        );
+
+        for (const [key] of snapshot.tasks) {
+          if (key[0] === "tasks" && key[1] === "DAY") {
+            queryClient.setQueryData<TaskDTO[]>(key, (old) => old?.filter((t) => t.id !== id));
+          }
+        }
+
+        if (!updatedBase.completed) {
+          queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) => {
+            const without = (old ?? []).filter((t) => t.id !== id);
+            return [updatedBase, ...without];
+          });
+        }
+      } else {
+        // Scheduling or rescheduling onto a date
+        queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) =>
+          old?.filter((t) => t.id !== id),
+        );
+
+        const calendarEntry: CalendarTaskDTO = {
+          ...updatedBase,
+          isCarriedForward:
+            scheduledDate < today && !updatedBase.completed && !updatedBase.skippedAt,
+          originalDate: scheduledDate,
+        };
+
+        queryClient.setQueriesData<CalendarTaskDTO[]>(
+          { queryKey: ["calendar", "tasks"] },
+          (old) => {
+            if (!old) return [calendarEntry];
+            const exists = old.some((t) => t.id === id);
+            if (exists) {
+              return old.map((t) => (t.id === id ? calendarEntry : t));
+            }
+            return [...old, calendarEntry];
+          },
+        );
+
+        // Update any open Day Planner caches
+        for (const [key] of snapshot.tasks) {
+          if (key[0] === "tasks" && key[1] === "DAY" && typeof key[2] === "string") {
+            const keyPeriod = key[2];
+            const shouldAppearInPeriod =
+              keyPeriod === scheduledDate ||
+              (keyPeriod === today &&
+                scheduledDate < today &&
+                !updatedBase.completed &&
+                !updatedBase.skippedAt);
+
+            queryClient.setQueryData<TaskDTO[]>(key, (old) => {
+              if (!old) return shouldAppearInPeriod ? [updatedBase] : old;
+              const without = old.filter((t) => t.id !== id);
+              return shouldAppearInPeriod ? [...without, updatedBase] : without;
+            });
+          }
+        }
+      }
+
+      return snapshot;
+    },
+    onError: (_err, _vars, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
