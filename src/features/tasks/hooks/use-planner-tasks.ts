@@ -3,8 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api-client";
-import { useUndo } from "@/contexts/undo-context";
 import type { PlanningLevel } from "@/lib/period";
+import { useUndo } from "@/contexts/undo-context";
 import type { RichTextDoc } from "@/lib/description";
 
 export interface SubtaskDTO {
@@ -74,14 +74,56 @@ function useInvalidatePeriod() {
 }
 
 export function useCreateTask(level: PlanningLevel, periodKey: string) {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidatePeriod();
   return useMutation({
     mutationFn: (title: string) => api.post<TaskDTO>("/api/tasks", { title, level, periodKey }),
-    onSuccess: () => invalidate(level, periodKey),
+    onMutate: async (title) => {
+      const periodQueryKey = keys.period(level, periodKey);
+      await queryClient.cancelQueries({ queryKey: periodQueryKey });
+      const previous = queryClient.getQueryData<TaskDTO[]>(periodQueryKey);
+      const now = new Date().toISOString();
+
+      const optimistic: TaskDTO = {
+        id: `temp-${Date.now()}`,
+        userId: "",
+        level,
+        periodKey,
+        order: previous?.length ?? 0,
+        title,
+        description: null,
+        completed: false,
+        completedAt: null,
+        estimatedMinutes: null,
+        scheduledDate: level === "DAY" ? periodKey : null,
+        scheduledTime: null,
+        remindAt: null,
+        sourceTaskId: null,
+        sourceLinkType: null,
+        skippedAt: null,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        subtasks: [],
+      };
+
+      queryClient.setQueryData<TaskDTO[]>(periodQueryKey, (old) =>
+        old ? [...old, optimistic] : [optimistic],
+      );
+
+      return { previous };
+    },
+    onError: (_err, _title, context) => {
+      if (context?.previous !== undefined) {
+        queryClient.setQueryData(keys.period(level, periodKey), context.previous);
+      }
+    },
+    onSettled: () => invalidate(level, periodKey),
   });
 }
 
 export function useUpdateTask(level: PlanningLevel, periodKey: string) {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidatePeriod();
   return useMutation({
     mutationFn: ({
@@ -97,7 +139,45 @@ export function useUpdateTask(level: PlanningLevel, periodKey: string) {
       scheduledTime?: string | null;
       remindAt?: string | null;
     }) => api.patch<TaskDTO>(`/api/tasks/${id}`, patch),
-    onSuccess: () => invalidate(level, periodKey),
+    onMutate: async ({ id, ...patch }) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+      ]);
+      const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
+      const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
+
+      const applyPatch = (task: TaskDTO): TaskDTO =>
+        task.id === id
+          ? {
+              ...task,
+              ...patch,
+              ...(patch.completed !== undefined
+                ? { completedAt: patch.completed ? new Date().toISOString() : null }
+                : {}),
+            }
+          : task;
+
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) => old?.map(applyPatch));
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) =>
+        old?.map(applyPatch),
+      );
+
+      return { previousTasks, previousCalendar };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousTasks) {
+        for (const [key, data] of context.previousTasks) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+      if (context?.previousCalendar) {
+        for (const [key, data] of context.previousCalendar) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
+    onSettled: () => invalidate(level, periodKey),
   });
 }
 
