@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api-client";
-import type { PlanningLevel } from "@/lib/period";
+import { localDateKey, type PlanningLevel } from "@/lib/period";
 import { useUndo } from "@/contexts/undo-context";
 import type { RichTextDoc } from "@/lib/description";
 
@@ -89,7 +89,7 @@ export function useCreateTask(level: PlanningLevel, periodKey: string) {
         userId: "",
         level,
         periodKey,
-        order: previous?.length ?? 0,
+        order: (previous?.length ?? 0),
         title,
         description: null,
         completed: false,
@@ -182,12 +182,41 @@ export function useUpdateTask(level: PlanningLevel, periodKey: string) {
 }
 
 export function useDeleteTask(level: PlanningLevel, periodKey: string) {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidatePeriod();
   const { registerUndo } = useUndo();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/tasks/${id}`),
+    onMutate: async (id) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+      ]);
+      const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
+      const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
+
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) =>
+        old?.filter((task) => task.id !== id),
+      );
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) =>
+        old?.filter((task) => task.id !== id),
+      );
+
+      return { previousTasks, previousCalendar };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousTasks) {
+        for (const [key, data] of context.previousTasks) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+      if (context?.previousCalendar) {
+        for (const [key, data] of context.previousCalendar) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
     onSuccess: (_data, id) => {
-      invalidate(level, periodKey);
       registerUndo({
         id,
         message: "Task deleted",
@@ -197,6 +226,7 @@ export function useDeleteTask(level: PlanningLevel, periodKey: string) {
         },
       });
     },
+    onSettled: () => invalidate(level, periodKey),
   });
 }
 
@@ -279,7 +309,37 @@ export function useSkipTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<TaskDTO>(`/api/tasks/${id}/skip`),
-    onSuccess: () => {
+    onMutate: async (id) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+      ]);
+      const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
+      const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
+      const now = new Date().toISOString();
+
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) =>
+        old?.map((task) => (task.id === id ? { ...task, skippedAt: now } : task)),
+      );
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) =>
+        old?.map((task) => (task.id === id ? { ...task, skippedAt: now } : task)),
+      );
+
+      return { previousTasks, previousCalendar };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousTasks) {
+        for (const [key, data] of context.previousTasks) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+      if (context?.previousCalendar) {
+        for (const [key, data] of context.previousCalendar) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
@@ -290,7 +350,48 @@ export function useUnskipTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<TaskDTO>(`/api/tasks/${id}/unskip`),
-    onSuccess: () => {
+    onMutate: async (id) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+      ]);
+      const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
+      const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
+
+      const today = localDateKey();
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) =>
+        old?.map((task) => (task.id === id ? { ...task, skippedAt: null } : task)),
+      );
+      queryClient.setQueriesData<(TaskDTO & { isCarriedForward?: boolean })[]>(
+        { queryKey: ["calendar", "tasks"] },
+        (old) =>
+          old?.map((task) =>
+            task.id === id
+              ? {
+                  ...task,
+                  skippedAt: null,
+                  isCarriedForward:
+                    task.scheduledDate !== null && task.scheduledDate < today && !task.completed,
+                }
+              : task,
+          ),
+      );
+
+      return { previousTasks, previousCalendar };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousTasks) {
+        for (const [key, data] of context.previousTasks) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+      if (context?.previousCalendar) {
+        for (const [key, data] of context.previousCalendar) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
