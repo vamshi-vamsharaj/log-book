@@ -145,7 +145,7 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
               setEditing(true);
             }}
             className={cn(
-              "truncate text-sm leading-snug tracking-[-0.006em] transition-colors",
+              "whitespace-normal break-words text-sm leading-snug tracking-[-0.006em] transition-colors",
               task.completed ? "text-muted-foreground/70 line-through" : "text-foreground",
             )}
           >
