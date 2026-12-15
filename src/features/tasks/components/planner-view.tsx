@@ -2,7 +2,7 @@
 
 import { Inbox, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -64,6 +64,13 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isDragOver, setIsDragOver] = useState(false);
+
+  useEffect(() => {
+    const savedSidebar = window.localStorage.getItem("logbook:default-unscheduled-open");
+    if (savedSidebar !== null) {
+      setIsSidebarOpen(savedSidebar === "true");
+    }
+  }, []);
   const [quickAdd, setQuickAdd] = useState("");
   const [openTask, setOpenTask] = useState<TaskDTO | null>(null);
   const [breakDownTaskId, setBreakDownTaskId] = useState<string | null>(null);
@@ -98,11 +105,19 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
               ? (e) => {
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "move";
-                  setIsDragOver(true);
+                  if (!isDragOver) setIsDragOver(true);
                 }
               : undefined
           }
-          onDragLeave={level === "DAY" ? () => setIsDragOver(false) : undefined}
+          onDragLeave={
+            level === "DAY"
+              ? (e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setIsDragOver(false);
+                  }
+                }
+              : undefined
+          }
           onDrop={level === "DAY" ? handleDrop : undefined}
           className={cn(
             "mx-auto w-full max-w-2xl space-y-5 px-4 py-8 transition-colors",
