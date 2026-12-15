@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, CalendarDays, CalendarRange, Calendar, List, Inbox } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey, addDays } from "@/lib/period";
@@ -51,6 +51,22 @@ export function CalendarView() {
   const scheduleTask = useScheduleTask();
   const { data: unscheduledTasks } = useUnscheduledTasks();
   const unscheduledCount = unscheduledTasks?.length ?? 0;
+
+  useEffect(() => {
+    const savedView = window.localStorage.getItem("logbook:default-calendar-view");
+    if (
+      savedView === "month" ||
+      savedView === "week" ||
+      savedView === "day" ||
+      savedView === "agenda"
+    ) {
+      setView(savedView);
+    }
+    const savedSidebar = window.localStorage.getItem("logbook:default-unscheduled-open");
+    if (savedSidebar !== null) {
+      setIsSidebarOpen(savedSidebar === "true");
+    }
+  }, []);
 
   // Derive visible date range from current view
   const { startDate, endDate, label } = useMemo(() => {
@@ -103,35 +119,38 @@ export function CalendarView() {
   // Fetch tasks for the visible range (the API automatically includes carried-forward overdue tasks)
   const { data: tasks, isLoading, isError } = useCalendarTasks(startDate, endDate);
 
-  function navigate(delta: number) {
-    switch (view) {
-      case "month": {
-        const { year, month } = parseDateParts(currentDate);
-        const newMonth = month - 1 + delta; // 0-indexed
-        const wrappedYear = year + Math.floor(newMonth / 12);
-        const wrappedMonth = ((newMonth % 12) + 12) % 12;
-        const lastDay = new Date(Date.UTC(wrappedYear, wrappedMonth + 1, 0)).getUTCDate();
-        const clampedDay = Math.min(parseDateParts(currentDate).day, lastDay);
-        setCurrentDate(
-          `${String(wrappedYear).padStart(4, "0")}-${String(wrappedMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`,
-        );
-        break;
+  const navigate = useCallback(
+    (delta: number) => {
+      switch (view) {
+        case "month": {
+          const { year, month } = parseDateParts(currentDate);
+          const newMonth = month - 1 + delta; // 0-indexed
+          const wrappedYear = year + Math.floor(newMonth / 12);
+          const wrappedMonth = ((newMonth % 12) + 12) % 12;
+          const lastDay = new Date(Date.UTC(wrappedYear, wrappedMonth + 1, 0)).getUTCDate();
+          const clampedDay = Math.min(parseDateParts(currentDate).day, lastDay);
+          setCurrentDate(
+            `${String(wrappedYear).padStart(4, "0")}-${String(wrappedMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`,
+          );
+          break;
+        }
+        case "week":
+          setCurrentDate(addDays(currentDate, delta * 7));
+          break;
+        case "day":
+          setCurrentDate(addDays(currentDate, delta));
+          break;
+        case "agenda":
+          setCurrentDate(addDays(currentDate, delta * 30));
+          break;
       }
-      case "week":
-        setCurrentDate(addDays(currentDate, delta * 7));
-        break;
-      case "day":
-        setCurrentDate(addDays(currentDate, delta));
-        break;
-      case "agenda":
-        setCurrentDate(addDays(currentDate, delta * 30));
-        break;
-    }
-  }
+    },
+    [view, currentDate],
+  );
 
-  function goToToday() {
+  const goToToday = useCallback(() => {
     setCurrentDate(today);
-  }
+  }, [today]);
 
   function handleTaskClick(task: TaskDTO | CalendarTaskDTO) {
     setPeekTask(task as TaskDTO);
@@ -266,6 +285,7 @@ export function CalendarView() {
                 tasks={tasks ?? []}
                 onTaskClick={handleTaskClick}
                 onDateClick={handleDateClick}
+                onAddTask={handleAddTask}
                 onDropTask={handleDropTask}
               />
             )}
