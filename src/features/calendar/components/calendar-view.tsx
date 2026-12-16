@@ -152,6 +152,60 @@ export function CalendarView() {
     setCurrentDate(today);
   }, [today]);
 
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        navigate(1);
+      } else {
+        switch (e.key.toLowerCase()) {
+          case "t":
+            e.preventDefault();
+            goToToday();
+            break;
+          case "m":
+            e.preventDefault();
+            setView("month");
+            break;
+          case "w":
+            e.preventDefault();
+            setView("week");
+            break;
+          case "d":
+            e.preventDefault();
+            setView("day");
+            break;
+          case "a":
+            e.preventDefault();
+            setView("agenda");
+            break;
+          case "u":
+            e.preventDefault();
+            setIsSidebarOpen((prev) => !prev);
+            break;
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [navigate, goToToday]);
+
   function handleTaskClick(task: TaskDTO | CalendarTaskDTO) {
     setPeekTask(task as TaskDTO);
   }
