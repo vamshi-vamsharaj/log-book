@@ -1,17 +1,27 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { PageContainer } from "@/components/layout/page-container";
+import { GoalsView } from "@/features/goals/components/goals-view";
+import { currentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "Goals",
 };
 
-export default function GoalsPage() {
+export default async function GoalsPage() {
+  const user = await currentUser();
+
+  if (!user) {
+    redirect("/sign-in");
+  }
+
   return (
-    <PageContainer title="Goals" description="Track progress across every timeframe.">
-      <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-        Goal tracking will be implemented in a future phase.
-      </div>
+    <PageContainer
+      title="Goals"
+      description="Align your Year, Six-Month, Quarter, Month, and Week objectives in one place."
+    >
+      <GoalsView />
     </PageContainer>
   );
 }
