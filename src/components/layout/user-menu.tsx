@@ -2,7 +2,6 @@
 
 import { LogOut, Settings } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -26,7 +25,6 @@ function getInitials(name: string): string {
 }
 
 export function UserMenu() {
-  const router = useRouter();
   const { data: session } = useSession();
 
   if (!session?.user) {
@@ -36,9 +34,11 @@ export function UserMenu() {
   const { name, email, image } = session.user;
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.push("/sign-in");
-    router.refresh();
+    try {
+      await authClient.signOut();
+    } finally {
+      window.location.href = "/sign-in";
+    }
   }
 
   return (

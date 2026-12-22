@@ -2,7 +2,6 @@
 
 import { Bell, Loader2, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Breadcrumb } from "@/components/layout/breadcrumb";
 import { MobileNav } from "@/components/layout/mobile-nav";
@@ -14,7 +13,6 @@ import { authClient, useSession } from "@/lib/auth-client";
 import { isDemoUser } from "@/features/demo/demo.guard";
 
 export function Topbar() {
-  const router = useRouter();
   const { data: session } = useSession();
   const isDemo = isDemoUser(session?.user);
   const [isResetting, setIsResetting] = useState(false);
@@ -33,9 +31,11 @@ export function Topbar() {
   }
 
   async function handleExitDemo() {
-    await authClient.signOut();
-    router.push("/");
-    router.refresh();
+    try {
+      await authClient.signOut();
+    } finally {
+      window.location.href = "/";
+    }
   }
 
   return (
