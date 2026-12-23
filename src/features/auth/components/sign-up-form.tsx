@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -47,7 +47,6 @@ function GoogleIcon() {
 }
 
 export function SignUpForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") ?? "/dashboard";
 
@@ -74,15 +73,14 @@ export function SignUpForm() {
       password: values.password,
     });
 
-    setIsSubmitting(false);
-
     if (error) {
+      setIsSubmitting(false);
       setServerError(error.message ?? "Unable to create an account with the provided details");
       return;
     }
 
-    router.push(redirectTo);
-    router.refresh();
+    // Hard redirect so the session cookie is picked up by server components immediately
+    window.location.href = redirectTo;
   }
 
   async function handleGoogleSignIn() {
