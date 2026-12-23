@@ -28,6 +28,13 @@ export async function ensureDemoUser(): Promise<{ id: string; email: string; nam
     throw new Error("Failed to initialize demo user");
   }
 
+  if (user.name !== DEMO_USER_NAME) {
+    user = await db.user.update({
+      where: { id: user.id },
+      data: { name: DEMO_USER_NAME },
+    });
+  }
+
   // Check if demo user already has sample tasks. If not, seed them now.
   const taskCount = await db.task.count({ where: { userId: user.id } });
   if (taskCount === 0) {
