@@ -5,7 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import type { RichTextDoc } from "@/lib/description";
-import { localDateKey, type PlanningLevel } from "@/lib/period";
+import { addDays, localDateKey, type PlanningLevel } from "@/lib/period";
 
 type Tx = PrismaClient | Prisma.TransactionClient;
 
@@ -60,7 +60,7 @@ export function findOwnedTask(userId: string, taskId: string, tx: Tx = db) {
 /** Alias used by service-layer helpers that check task ownership. */
 export const findTaskById = findOwnedTask;
 
-export function listPeriodTasks(
+export async function listPeriodTasks(
   userId: string,
   level: PlanningLevel,
   periodKey: string,
@@ -69,8 +69,9 @@ export function listPeriodTasks(
 ) {
   const today = localDateKey();
   const isViewingTodayDayPlanner = level === "DAY" && periodKey === today;
+  const skipCutoff = new Date(`${addDays(today, -1)}T00:00:00.000Z`);
 
-  return tx.task.findMany({
+  const rows = await tx.task.findMany({
     where: {
       userId,
       level,
@@ -83,7 +84,7 @@ export function listPeriodTasks(
               {
                 periodKey: { lt: today },
                 completed: false,
-                skippedAt: null,
+                OR: [{ skippedAt: null }, { skippedAt: { gte: skipCutoff } }],
               },
             ],
           }
@@ -94,6 +95,16 @@ export function listPeriodTasks(
     },
     select: TASK_SELECT,
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+  });
+
+  if (!isViewingTodayDayPlanner) {
+    return rows;
+  }
+
+  // Keep tasks skipped today visible on Today Planner; hide tasks skipped before today
+  return rows.filter((row) => {
+    if (row.periodKey >= today || !row.skippedAt) return true;
+    return localDateKey(row.skippedAt) >= today;
   });
 }
 
