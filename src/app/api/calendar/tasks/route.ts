@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { handleRouteError } from "@/lib/errors";
 import { requireApiUser } from "@/lib/session";
-import { isValidDateKey, localDateKey } from "@/lib/period";
+import { addDays, isValidDateKey, localDateKey } from "@/lib/period";
 import { db } from "@/lib/db";
 import { TASK_SELECT } from "@/features/tasks/repositories/task.repository";
 
@@ -21,28 +21,24 @@ export async function GET(request: NextRequest) {
     );
 
     const today = localDateKey();
+    const skipCutoff = new Date(`${addDays(start, -1)}T00:00:00.000Z`);
 
     // Fetch tasks that are:
     // 1. Scheduled within the requested range, OR
-    // 2. Were scheduled before the range start (or even before today), are still
-    //    incomplete and not skipped — these are "carried forward" tasks that should
-    //    continue appearing until completed or skipped.
+    // 2. Scheduled before the range start, still incomplete, and either unskipped
+    //    or skipped within/after this range so carried days prior to skip stay visible.
     const tasks = await db.task.findMany({
       where: {
         userId: user.id,
         deletedAt: null,
         OR: [
-          // Tasks directly scheduled in the visible range
           {
             scheduledDate: { gte: start, lte: end },
           },
-          // Carried-forward tasks: incomplete, not skipped, scheduled before the range starts
-          // but after the range's visible window cutoff (we show them on every day from their
-          // scheduled date up to today).
           {
             scheduledDate: { lt: start },
             completed: false,
-            skippedAt: null,
+            OR: [{ skippedAt: null }, { skippedAt: { gte: skipCutoff } }],
           },
         ],
       },
