@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
-import { getTasksForDay, formatTime, parseDateParts, FULL_WEEKDAY_LABELS, MONTH_NAMES } from "@/features/calendar/utils";
+import { getSkipDateKey, getTasksForDay, formatTime, parseDateParts, FULL_WEEKDAY_LABELS, MONTH_NAMES } from "@/features/calendar/utils";
 import { weekdayIndex } from "@/lib/period";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
@@ -32,11 +32,15 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask }: 
   const unscheduled = dayTasks.filter((t) => !t.scheduledTime);
 
   const isPast = dateKey < today;
+  const isSkippedOnDate = (t: CalendarTaskDTO) => {
+    const skipDate = getSkipDateKey(t);
+    return Boolean(skipDate) && dateKey >= skipDate!;
+  };
   const carryForward = dayTasks.filter(
-    (t) => Boolean(t.scheduledDate) && t.scheduledDate! < dateKey && !t.completed && !t.skippedAt,
+    (t) => Boolean(t.scheduledDate) && t.scheduledDate! < dateKey && !t.completed && !isSkippedOnDate(t),
   );
   const uncompletedPast = isPast
-    ? dayTasks.filter((t) => t.scheduledDate === dateKey && !t.completed && !t.skippedAt)
+    ? dayTasks.filter((t) => t.scheduledDate === dateKey && !t.completed && !isSkippedOnDate(t))
     : [];
   const completedCount = dayTasks.filter((t) => t.completed).length;
 

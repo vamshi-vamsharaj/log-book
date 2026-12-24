@@ -5,7 +5,7 @@ import { useMemo } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey, addDays } from "@/lib/period";
-import { getTasksForDay, parseDateParts, FULL_WEEKDAY_LABELS, SHORT_MONTH_NAMES } from "@/features/calendar/utils";
+import { getSkipDateKey, getTasksForDay, parseDateParts, FULL_WEEKDAY_LABELS, SHORT_MONTH_NAMES } from "@/features/calendar/utils";
 import { weekdayIndex } from "@/lib/period";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
@@ -52,11 +52,15 @@ export function AgendaView({ startDate, tasks, onTaskClick, onDateClick }: Agend
         const isToday = dateKey === today;
         const isPast = dateKey < today;
         const dow = weekdayIndex(dateKey);
+        const isSkippedOnDate = (t: CalendarTaskDTO) => {
+          const skipDate = getSkipDateKey(t);
+          return Boolean(skipDate) && dateKey >= skipDate!;
+        };
         const carryCount = dayTasks.filter(
-          (t) => Boolean(t.scheduledDate) && t.scheduledDate! < dateKey && !t.completed && !t.skippedAt,
+          (t) => Boolean(t.scheduledDate) && t.scheduledDate! < dateKey && !t.completed && !isSkippedOnDate(t),
         ).length;
         const notDoneCount = isPast
-          ? dayTasks.filter((t) => t.scheduledDate === dateKey && !t.completed && !t.skippedAt).length
+          ? dayTasks.filter((t) => t.scheduledDate === dateKey && !t.completed && !isSkippedOnDate(t)).length
           : 0;
 
         return (
