@@ -73,10 +73,17 @@ export function groupTasksByDate(
   return map;
 }
 
+/** Returns the local date key ("YYYY-MM-DD") when a task was skipped, or null. */
+export function getSkipDateKey(task: { skippedAt: string | null }): string | null {
+  if (!task.skippedAt) return null;
+  return localDateKey(new Date(task.skippedAt));
+}
+
 /** Returns tasks visible on a given day:
  *  1. Tasks originally scheduled for that day.
- *  2. Tasks carried forward: uncompleted, unskipped tasks originally scheduled before this date
- *     that continue to appear on every day from their original date through the current date (today).
+ *  2. Tasks carried forward: uncompleted tasks originally scheduled before this date
+ *     that continue to appear on every day from their original date through today
+ *     (or through the day they were skipped, staying on carried days and skipping following days).
  */
 export function getTasksForDay(
   tasks: CalendarTaskDTO[],
@@ -87,15 +94,13 @@ export function getTasksForDay(
     if (!task.scheduledDate) return false;
     // 1. Task originally scheduled for this date
     if (task.scheduledDate === dateKey) return true;
-    // 2. Carried-forward task: appears on every day from its original scheduled date through today
-    //    as long as it remains incomplete and unskipped
-    if (
-      task.scheduledDate < dateKey &&
-      dateKey <= today &&
-      !task.completed &&
-      !task.skippedAt
-    ) {
-      return true;
+    // 2. Carried-forward task: stays on carried days up through the skip day (if skipped),
+    //    and stops appearing on all following next days.
+    if (task.scheduledDate < dateKey && dateKey <= today && !task.completed) {
+      const skipDate = getSkipDateKey(task);
+      if (!skipDate || dateKey <= skipDate) {
+        return true;
+      }
     }
     return false;
   });
