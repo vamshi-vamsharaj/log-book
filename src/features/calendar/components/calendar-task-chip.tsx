@@ -4,7 +4,7 @@ import { AlertCircle, Check, Clock, RotateCcw, SkipForward } from "lucide-react"
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
-import { formatDuration, formatTime, todayKey } from "@/features/calendar/utils";
+import { formatDuration, formatTime, getSkipDateKey, todayKey } from "@/features/calendar/utils";
 import {
   useCalendarUpdateTask,
   useSkipTask,
@@ -37,7 +37,10 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
   const unskipTask = useUnskipTask();
 
   const today = todayKey();
-  const isSkipped = Boolean(task.skippedAt);
+  const skipDate = getSkipDateKey(task);
+  // A task is only shown as skipped on or after the day it was skipped;
+  // earlier carried days continue showing its carried/not-done history.
+  const isSkipped = Boolean(skipDate) && (cellDate ? cellDate >= skipDate! : true);
 
   // Is this chip rendered on a past date where it was originally scheduled and left uncompleted?
   const isPastCell = Boolean(cellDate) && cellDate! < today;
@@ -63,7 +66,7 @@ export function CalendarTaskChip({ task, cellDate, compact, onClick }: CalendarT
 
   function handleSkip(e: React.MouseEvent) {
     e.stopPropagation();
-    skipTask.mutate(task.id);
+    skipTask.mutate({ id: task.id, date: cellDate ?? today });
   }
 
   function handleUnskip(e: React.MouseEvent) {
