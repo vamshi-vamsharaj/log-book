@@ -184,21 +184,29 @@ export function useCalendarDeleteTask() {
   });
 }
 
+export type SkipTaskInput = string | { id: string; date?: string };
+
 export function useSkipTask() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<TaskDTO>(`/api/tasks/${id}/skip`),
-    onMutate: async (id) => {
+    mutationFn: (input: SkipTaskInput) => {
+      const id = typeof input === "string" ? input : input.id;
+      const date = typeof input === "string" ? localDateKey() : (input.date ?? localDateKey());
+      return api.post<TaskDTO>(`/api/tasks/${id}/skip`, { date });
+    },
+    onMutate: async (input) => {
+      const id = typeof input === "string" ? input : input.id;
+      const date = typeof input === "string" ? localDateKey() : (input.date ?? localDateKey());
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["calendar"] }),
         queryClient.cancelQueries({ queryKey: ["tasks"] }),
       ]);
       const snapshot = snapshotCaches(queryClient);
-      const now = new Date().toISOString();
-      patchTaskInCaches(queryClient, id, (task) => ({ ...task, skippedAt: now }));
+      const skippedAt = `${date}T12:00:00.000Z`;
+      patchTaskInCaches(queryClient, id, (task) => ({ ...task, skippedAt }));
       return snapshot;
     },
-    onError: (_err, _id, snapshot) => {
+    onError: (_err, _input, snapshot) => {
       restoreSnapshot(queryClient, snapshot);
     },
     onSettled: () => {

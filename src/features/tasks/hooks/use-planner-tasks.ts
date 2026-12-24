@@ -308,21 +308,27 @@ export function useDeleteSubtask(level: PlanningLevel, periodKey: string) {
 export function useSkipTask() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<TaskDTO>(`/api/tasks/${id}/skip`),
-    onMutate: async (id) => {
+    mutationFn: (input: string | { id: string; date?: string }) => {
+      const id = typeof input === "string" ? input : input.id;
+      const date = typeof input === "string" ? localDateKey() : (input.date ?? localDateKey());
+      return api.post<TaskDTO>(`/api/tasks/${id}/skip`, { date });
+    },
+    onMutate: async (input) => {
+      const id = typeof input === "string" ? input : input.id;
+      const date = typeof input === "string" ? localDateKey() : (input.date ?? localDateKey());
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["tasks"] }),
         queryClient.cancelQueries({ queryKey: ["calendar"] }),
       ]);
       const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
       const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
-      const now = new Date().toISOString();
+      const skippedAt = `${date}T12:00:00.000Z`;
 
       queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) =>
-        old?.map((task) => (task.id === id ? { ...task, skippedAt: now } : task)),
+        old?.map((task) => (task.id === id ? { ...task, skippedAt } : task)),
       );
       queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) =>
-        old?.map((task) => (task.id === id ? { ...task, skippedAt: now } : task)),
+        old?.map((task) => (task.id === id ? { ...task, skippedAt } : task)),
       );
 
       return { previousTasks, previousCalendar };
