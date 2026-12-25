@@ -27,11 +27,11 @@ function formatMinutes(minutes: number | null): string | null {
  * The single most-rendered surface in the product — every pixel here is
  * seen hundreds of times a session, so it gets the most design attention:
  * a tactile checkbox with a spring-in checkmark, a calm hover treatment
- * (background shift only, no layout jump), and metadata that stays quiet
- * until it has something worth saying.
+ * (background shift only, no layout jump), and crisp readable typography.
  */
 export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskRowProps) {
   const [editing, setEditing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -79,9 +79,11 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
       tabIndex={0}
       draggable={!editing}
       onDragStart={(e) => {
+        setIsDragging(true);
         e.dataTransfer.setData("text/plain", task.id);
         e.dataTransfer.effectAllowed = "move";
       }}
+      onDragEnd={() => setIsDragging(false)}
       onClick={() => !editing && onOpen(task)}
       onKeyDown={(e) => {
         if (!editing && (e.key === "Enter" || e.key === " ")) onOpen(task);
@@ -89,9 +91,10 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
       className={cn(
         "group/row animate-in fade-in slide-in-from-top-0.5 relative flex items-start gap-2.5 rounded-lg px-2.5 py-2 duration-150",
         "transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none cursor-grab active:cursor-grabbing",
+        isDragging && "opacity-45",
       )}
     >
-      <GripVertical className="mt-[3px] h-4 w-4 shrink-0 text-muted-foreground/30 transition-colors group-hover/row:text-muted-foreground/70" />
+      <GripVertical className="mt-[4px] h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover/row:text-muted-foreground/80" />
 
       <button
         type="button"
@@ -102,11 +105,11 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
           onToggleComplete(task.id, !task.completed);
         }}
         className={cn(
-          "mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-all duration-200 ease-out",
+          "mt-[4px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-all duration-200 ease-out",
           "hover:scale-110 active:scale-95",
           task.completed
             ? "border-primary bg-primary text-primary-foreground"
-            : "border-muted-foreground/35 hover:border-primary/70",
+            : "border-muted-foreground/40 hover:border-primary/70",
         )}
       >
         <Check
@@ -136,7 +139,7 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
                 setEditing(false);
               }
             }}
-            className="w-full rounded border-b border-primary/50 bg-transparent text-sm leading-snug outline-none"
+            className="w-full rounded border-b border-primary/50 bg-transparent text-[15px] leading-snug outline-none"
           />
         ) : (
           <p
@@ -145,8 +148,8 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
               setEditing(true);
             }}
             className={cn(
-              "whitespace-normal break-words text-sm leading-snug tracking-[-0.006em] transition-colors",
-              task.completed ? "text-muted-foreground/70 line-through" : "text-foreground",
+              "whitespace-normal break-words text-[15px] leading-snug transition-colors",
+              task.completed ? "text-muted-foreground line-through" : "text-foreground",
             )}
           >
             {task.title}
@@ -154,7 +157,7 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
         )}
 
         {hasMeta && !editing ? (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-muted-foreground/80">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
             {estimate ? (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3 w-3" />
