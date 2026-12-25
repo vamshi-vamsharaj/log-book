@@ -69,7 +69,7 @@ export async function listPeriodTasks(
 ) {
   const today = localDateKey();
   const isViewingTodayDayPlanner = level === "DAY" && periodKey === today;
-  const skipCutoff = new Date(`${addDays(today, -1)}T00:00:00.000Z`);
+  const periodCutoff = new Date(`${addDays(periodKey, -1)}T00:00:00.000Z`);
 
   const rows = await tx.task.findMany({
     where: {
@@ -77,15 +77,28 @@ export async function listPeriodTasks(
       level,
       deletedAt: null,
       ...(level === "DAY" ? { scheduledDate: { not: null } } : {}),
-      ...(isViewingTodayDayPlanner
+      ...(level === "DAY"
         ? {
             OR: [
               { periodKey, ...(includeCompleted ? {} : { completed: false }) },
-              {
-                periodKey: { lt: today },
-                completed: false,
-                OR: [{ skippedAt: null }, { skippedAt: { gte: skipCutoff } }],
-              },
+              ...(isViewingTodayDayPlanner
+                ? [
+                    {
+                      periodKey: { lt: today },
+                      completed: false,
+                      OR: [{ skippedAt: null }, { skippedAt: { gte: periodCutoff } }],
+                    },
+                  ]
+                : []),
+              ...(includeCompleted
+                ? [
+                    {
+                      periodKey: { lt: periodKey },
+                      completed: true,
+                      completedAt: { gte: periodCutoff },
+                    },
+                  ]
+                : []),
             ],
           }
         : {
@@ -97,14 +110,18 @@ export async function listPeriodTasks(
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
   });
 
-  if (!isViewingTodayDayPlanner) {
+  if (level !== "DAY") {
     return rows;
   }
 
-  // Keep tasks skipped today visible on Today Planner; hide tasks skipped before today
   return rows.filter((row) => {
-    if (row.periodKey >= today || !row.skippedAt) return true;
-    return localDateKey(row.skippedAt) >= today;
+    if (row.periodKey >= periodKey) return true;
+    if (row.completed) {
+      return Boolean(row.completedAt) && localDateKey(row.completedAt!) === periodKey;
+    }
+    if (!isViewingTodayDayPlanner) return false;
+    // Keep tasks skipped today visible on Today Planner; hide tasks skipped before today
+    return !row.skippedAt || localDateKey(row.skippedAt) >= today;
   });
 }
 

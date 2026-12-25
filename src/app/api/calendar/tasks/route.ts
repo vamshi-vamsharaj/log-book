@@ -40,6 +40,11 @@ export async function GET(request: NextRequest) {
             completed: false,
             OR: [{ skippedAt: null }, { skippedAt: { gte: skipCutoff } }],
           },
+          {
+            scheduledDate: { lt: start },
+            completed: true,
+            completedAt: { gte: skipCutoff },
+          },
         ],
       },
       select: TASK_SELECT,

@@ -167,20 +167,38 @@ export function useUpdateTask(level: PlanningLevel, periodKey: string) {
       const previousTasks = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] });
       const previousCalendar = queryClient.getQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] });
 
-      const applyPatch = (task: TaskDTO): TaskDTO =>
-        task.id === id
-          ? {
-              ...task,
-              ...patch,
-              ...(patch.completed !== undefined
-                ? { completedAt: patch.completed ? new Date().toISOString() : null }
-                : {}),
-            }
-          : task;
+      const today = localDateKey();
+      const applyPatch = (task: TaskDTO): TaskDTO => {
+        if (task.id !== id) return task;
+        const nextScheduledDate =
+          patch.scheduledDate !== undefined ? patch.scheduledDate : task.scheduledDate;
+
+        return {
+          ...task,
+          ...patch,
+          scheduledDate: nextScheduledDate,
+          ...(task.level === "DAY" && nextScheduledDate ? { periodKey: nextScheduledDate } : {}),
+          ...(patch.completed !== undefined
+            ? { completedAt: patch.completed ? new Date().toISOString() : null }
+            : {}),
+        };
+      };
 
       queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) => old?.map(applyPatch));
       queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) =>
-        old?.map(applyPatch),
+        old?.map((task) => {
+          const next = applyPatch(task);
+          if (task.id !== id) return next;
+          return {
+            ...next,
+            isCarriedForward:
+              next.scheduledDate !== null &&
+              next.scheduledDate < today &&
+              !next.completed &&
+              !next.skippedAt,
+            originalDate: next.scheduledDate ?? "",
+          };
+        }),
       );
 
       return { previousTasks, previousCalendar };

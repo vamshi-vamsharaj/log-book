@@ -101,6 +101,7 @@ export function useCalendarUpdateTask() {
     }: {
       id: string;
       completed?: boolean;
+      completedAt?: string | null;
       scheduledDate?: string | null;
       scheduledTime?: string | null;
       title?: string;
@@ -113,13 +114,24 @@ export function useCalendarUpdateTask() {
       ]);
       const snapshot = snapshotCaches(queryClient);
 
-      patchTaskInCaches(queryClient, id, (task) => ({
-        ...task,
-        ...patch,
-        ...(patch.completed !== undefined
-          ? { completedAt: patch.completed ? new Date().toISOString() : null }
-          : {}),
-      }));
+      patchTaskInCaches(queryClient, id, (task) => {
+        const nextScheduledDate =
+          patch.scheduledDate !== undefined ? patch.scheduledDate : task.scheduledDate;
+
+        return {
+          ...task,
+          ...patch,
+          scheduledDate: nextScheduledDate,
+          ...(task.level === "DAY" && nextScheduledDate ? { periodKey: nextScheduledDate } : {}),
+          ...(patch.completed !== undefined
+            ? {
+                completedAt: patch.completed
+                  ? (patch.completedAt ?? new Date().toISOString())
+                  : null,
+              }
+            : {}),
+        };
+      });
 
       // Unscheduled list only shows incomplete tasks
       if (patch.completed === true) {

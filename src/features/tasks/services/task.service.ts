@@ -211,7 +211,13 @@ export async function updateTask(userId: string, taskId: string, input: UpdateTa
   const data: Record<string, unknown> = { ...input };
 
   if (input.completed !== undefined) {
-    data.completedAt = input.completed ? new Date() : null;
+    data.completedAt = input.completed
+      ? input.completedAt
+        ? new Date(input.completedAt)
+        : new Date()
+      : null;
+  } else if (input.completedAt !== undefined) {
+    data.completedAt = input.completedAt ? new Date(input.completedAt) : null;
   }
   if (input.description !== undefined) {
     data.description = repo.toDescriptionJson(sanitizeDescription(input.description));
@@ -271,7 +277,10 @@ export function todayPeriodKey(level: PlanningLevel): string {
 
 export async function completeTask(userId: string, taskId: string) {
   const task = await assertOwnedActive(userId, taskId);
-  return repo.updateTask(task.id, { completed: true, completedAt: new Date() });
+  return repo.updateTask(task.id, {
+    completed: true,
+    completedAt: new Date(),
+  });
 }
 
 export async function reopenTask(userId: string, taskId: string) {

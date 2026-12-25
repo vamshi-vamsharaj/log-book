@@ -63,6 +63,7 @@ export const updateTaskSchema = z
   .object({
     title: z.string().trim().min(1).max(300).optional(),
     completed: z.boolean().optional(),
+    completedAt: z.string().datetime().nullish(),
     description: descriptionDocSchema.optional(),
     estimatedMinutes: z.number().int().min(1).max(24 * 60).nullish(),
     scheduledDate: dateKeySchema.nullish(),
