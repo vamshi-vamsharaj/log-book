@@ -489,3 +489,46 @@ export function useScheduleTask() {
     },
   });
 }
+
+export function useCalendarReorderTasks() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) =>
+      api.post<{ success: boolean }>("/api/tasks/reorder", { orderedIds }),
+    onMutate: async (orderedIds) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+        queryClient.cancelQueries({ queryKey: ["tasks"] }),
+      ]);
+      const snapshot = snapshotCaches(queryClient);
+      const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+
+      queryClient.setQueriesData<CalendarTaskDTO[]>(
+        { queryKey: ["calendar", "tasks"] },
+        (old) => {
+          if (!old) return old;
+          return [...old]
+            .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
+            .sort((a, b) => a.order - b.order);
+        },
+      );
+
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) => {
+        if (!old) return old;
+        return [...old]
+          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
+          .sort((a, b) => a.order - b.order);
+      });
+
+      return snapshot;
+    },
+    onError: (_err, _ids, snapshot) => {
+      restoreSnapshot(queryClient, snapshot);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}

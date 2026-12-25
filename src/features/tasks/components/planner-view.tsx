@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { computeReorderedIds } from "@/features/calendar/utils";
 import { BreakDownDialog } from "@/features/tasks/components/break-down-dialog";
 import { MoveMenu } from "@/features/tasks/components/move-menu";
 import { PeriodHeader } from "@/features/tasks/components/period-header";
@@ -20,6 +21,7 @@ import {
   useCreateTask,
   useDeleteTask,
   usePeriodTasks,
+  useReorderTasks,
   useUpdateTask,
   type TaskDTO,
 } from "@/features/tasks/hooks/use-planner-tasks";
@@ -57,6 +59,7 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
   const createTask = useCreateTask(level, periodKey);
   const updateTask = useUpdateTask(level, periodKey);
   const deleteTask = useDeleteTask(level, periodKey);
+  const reorderTasks = useReorderTasks(level, periodKey);
 
   const { data: unscheduledTasks } = useUnscheduledTasks();
   const scheduleTask = useScheduleTask();
@@ -64,6 +67,10 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    position: "before" | "after";
+  } | null>(null);
 
   useEffect(() => {
     const savedSidebar = window.localStorage.getItem("logbook:default-unscheduled-open");
@@ -71,6 +78,7 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
       setIsSidebarOpen(savedSidebar === "true");
     }
   }, []);
+
   const [quickAdd, setQuickAdd] = useState("");
   const [openTask, setOpenTask] = useState<TaskDTO | null>(null);
   const [breakDownTaskId, setBreakDownTaskId] = useState<string | null>(null);
@@ -89,9 +97,37 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
   function handleDrop(e: React.DragEvent) {
     e.preventDefault();
     setIsDragOver(false);
+    setDropTarget(null);
     const taskId = e.dataTransfer.getData("text/plain");
-    if (taskId) {
+    if (!taskId) return;
+
+    const currentIds = (tasks ?? []).map((t) => t.id);
+    if (currentIds.includes(taskId)) {
+      return; // Reordering inside the same list is handled on the row itself
+    }
+
+    if (level === "DAY") {
       scheduleTask.mutate({ id: taskId, scheduledDate: periodKey });
+    }
+  }
+
+  function handleRowDrop(
+    draggedId: string,
+    targetId: string,
+    position: "before" | "after",
+  ) {
+    setDropTarget(null);
+    setIsDragOver(false);
+
+    const currentIds = (tasks ?? []).map((t) => t.id);
+    const reordered = computeReorderedIds(currentIds, draggedId, targetId, position);
+    if (reordered) {
+      reorderTasks.mutate(reordered);
+      return;
+    }
+
+    if (level === "DAY" && !currentIds.includes(draggedId)) {
+      scheduleTask.mutate({ id: draggedId, scheduledDate: periodKey });
     }
   }
 
@@ -114,6 +150,7 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
               ? (e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node)) {
                     setIsDragOver(false);
+                    setDropTarget(null);
                   }
                 }
               : undefined
@@ -145,7 +182,7 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
                   <Inbox className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Unscheduled</span>
                   {unscheduledCount > 0 ? (
-                    <span className="rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-semibold text-primary">
+                    <span className="rounded-full bg-primary/20 px-1.5 py-px text-[11px] font-semibold text-primary">
                       {unscheduledCount}
                     </span>
                   ) : null}
@@ -168,7 +205,7 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
               }}
               placeholder="Add a task — just the title is enough"
               disabled={createTask.isPending}
-              className="h-7 border-none bg-transparent px-0 shadow-none focus-visible:ring-0"
+              className="h-7 border-none bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0"
             />
           </div>
           {createTask.isError ? (
@@ -202,6 +239,16 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
                   key={task.id}
                   task={task}
                   level={level}
+                  dropPosition={dropTarget?.id === task.id ? dropTarget.position : null}
+                  onRowDragOver={(pos) => {
+                    if (dropTarget?.id !== task.id || dropTarget.position !== pos) {
+                      setDropTarget({ id: task.id, position: pos });
+                    }
+                  }}
+                  onRowDragLeave={() => {
+                    if (dropTarget?.id === task.id) setDropTarget(null);
+                  }}
+                  onRowDrop={(draggedId, pos) => handleRowDrop(draggedId, task.id, pos)}
                   onToggleComplete={(id, completed) => updateTask.mutate({ id, completed })}
                   onTitleCommit={(id, title) => updateTask.mutate({ id, title })}
                   onOpen={setOpenTask}
@@ -238,13 +285,14 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
   );
 }
 
-/** Wraps TaskRow + MoveMenu in a single flex row so the menu trigger is a
- * normal flex child (not an absolutely-positioned overlay) — it only ever
- * reserves space it actually occupies, so it can never sit on top of other
- * interactive content in the row. */
+/** Wraps TaskRow + MoveMenu with drag-and-drop reorder indicators. */
 function TaskRowWithActions({
   task,
   level,
+  dropPosition,
+  onRowDragOver,
+  onRowDragLeave,
+  onRowDrop,
   onToggleComplete,
   onTitleCommit,
   onOpen,
@@ -253,6 +301,10 @@ function TaskRowWithActions({
 }: {
   task: TaskDTO;
   level: PlanningLevel;
+  dropPosition: "before" | "after" | null;
+  onRowDragOver: (position: "before" | "after") => void;
+  onRowDragLeave: () => void;
+  onRowDrop: (draggedId: string, position: "before" | "after") => void;
   onToggleComplete: (id: string, completed: boolean) => void;
   onTitleCommit: (id: string, title: string) => void;
   onOpen: (task: TaskDTO) => void;
@@ -260,7 +312,38 @@ function TaskRowWithActions({
   onDelete: () => void;
 }) {
   return (
-    <div className="group/row flex items-center">
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "move";
+        const rect = e.currentTarget.getBoundingClientRect();
+        const pos = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        onRowDragOver(pos);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          onRowDragLeave();
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const draggedId = e.dataTransfer.getData("text/plain");
+        const rect = e.currentTarget.getBoundingClientRect();
+        const pos = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        if (draggedId) {
+          onRowDrop(draggedId, pos);
+        } else {
+          onRowDragLeave();
+        }
+      }}
+      className={cn(
+        "group/row relative flex items-center rounded-lg",
+        dropPosition === "before" && "before:absolute before:inset-x-2 before:top-0 before:h-0.5 before:rounded-full before:bg-primary",
+        dropPosition === "after" && "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary",
+      )}
+    >
       <div className="min-w-0 flex-1">
         <TaskRow task={task} onToggleComplete={onToggleComplete} onTitleCommit={onTitleCommit} onOpen={onOpen} />
       </div>

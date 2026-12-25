@@ -403,3 +403,43 @@ export function useUnskipTask() {
     },
   });
 }
+
+export function useReorderTasks(level: PlanningLevel, periodKey: string) {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidatePeriod();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) =>
+      api.post<{ success: boolean }>("/api/tasks/reorder", { orderedIds }),
+    onMutate: async (orderedIds) => {
+      const periodQueryKey = keys.period(level, periodKey);
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: periodQueryKey }),
+        queryClient.cancelQueries({ queryKey: ["calendar"] }),
+      ]);
+      const previous = queryClient.getQueryData<TaskDTO[]>(periodQueryKey);
+      const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+
+      queryClient.setQueryData<TaskDTO[]>(periodQueryKey, (old) => {
+        if (!old) return old;
+        return [...old]
+          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
+          .sort((a, b) => a.order - b.order);
+      });
+
+      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) => {
+        if (!old) return old;
+        return [...old]
+          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
+          .sort((a, b) => a.order - b.order);
+      });
+
+      return { previous };
+    },
+    onError: (_err, _ids, context) => {
+      if (context?.previous !== undefined) {
+        queryClient.setQueryData(keys.period(level, periodKey), context.previous);
+      }
+    },
+    onSettled: () => invalidate(level, periodKey),
+  });
+}

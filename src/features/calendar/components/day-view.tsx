@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
-import { getSkipDateKey, getTasksForDay, formatTime, parseDateParts, FULL_WEEKDAY_LABELS, MONTH_NAMES } from "@/features/calendar/utils";
+import { computeReorderedIds, getSkipDateKey, getTasksForDay, formatTime, parseDateParts, FULL_WEEKDAY_LABELS, MONTH_NAMES } from "@/features/calendar/utils";
 import { weekdayIndex } from "@/lib/period";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
@@ -16,9 +16,10 @@ interface DayViewProps {
   onTaskClick: (task: CalendarTaskDTO) => void;
   onAddTask: (dateKey: string) => void;
   onDropTask?: (taskId: string, targetDateKey: string) => void;
+  onReorderTasks?: (orderedIds: string[]) => void;
 }
 
-export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask }: DayViewProps) {
+export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask, onReorderTasks }: DayViewProps) {
   const today = localDateKey();
   const isToday = dateKey === today;
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -152,7 +153,22 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask }: 
             </h3>
             <div className="space-y-1.5">
               {unscheduled.map((task) => (
-                <CalendarTaskChip key={task.id} task={task} cellDate={dateKey} onClick={onTaskClick} />
+                <CalendarTaskChip
+                  key={task.id}
+                  task={task}
+                  cellDate={dateKey}
+                  onClick={onTaskClick}
+                  onChipDrop={(draggedId, targetId, pos) => {
+                    setIsDraggingOver(false);
+                    const ids = unscheduled.map((t) => t.id);
+                    const reordered = computeReorderedIds(ids, draggedId, targetId, pos);
+                    if (reordered && onReorderTasks) {
+                      onReorderTasks(reordered);
+                    } else if (!ids.includes(draggedId) && onDropTask) {
+                      onDropTask(draggedId, dateKey);
+                    }
+                  }}
+                />
               ))}
             </div>
           </section>

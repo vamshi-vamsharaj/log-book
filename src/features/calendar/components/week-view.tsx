@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
-import { getWeekDays, getTasksForDay, parseDateParts, SHORT_MONTH_NAMES, WEEKDAY_LABELS } from "@/features/calendar/utils";
+import { computeReorderedIds, getWeekDays, getTasksForDay, parseDateParts, SHORT_MONTH_NAMES, WEEKDAY_LABELS } from "@/features/calendar/utils";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
 
@@ -15,9 +15,10 @@ interface WeekViewProps {
   onTaskClick: (task: CalendarTaskDTO) => void;
   onDateClick: (dateKey: string) => void;
   onDropTask?: (taskId: string, targetDateKey: string) => void;
+  onReorderTasks?: (orderedIds: string[]) => void;
 }
 
-export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDropTask }: WeekViewProps) {
+export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDropTask, onReorderTasks }: WeekViewProps) {
   const today = localDateKey();
   const days = useMemo(() => getWeekDays(weekStartDate), [weekStartDate]);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
                 e.preventDefault();
                 setDragOverDate(null);
                 const taskId = e.dataTransfer.getData("text/plain");
-                if (taskId && onDropTask) {
+                if (taskId && onDropTask && !dayTasks.some((t) => t.id === taskId)) {
                   onDropTask(taskId, dateKey);
                 }
               }}
@@ -104,7 +105,7 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
               )}
               onClick={() => onDateClick(dateKey)}
             >
-              <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
+              <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
                 {dayTasks.length === 0 ? (
                   <button
                     type="button"
@@ -125,6 +126,16 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
                     task={task}
                     cellDate={dateKey}
                     onClick={onTaskClick}
+                    onChipDrop={(draggedId, targetId, pos) => {
+                      setDragOverDate(null);
+                      const ids = dayTasks.map((t) => t.id);
+                      const reordered = computeReorderedIds(ids, draggedId, targetId, pos);
+                      if (reordered && onReorderTasks) {
+                        onReorderTasks(reordered);
+                      } else if (!ids.includes(draggedId) && onDropTask) {
+                        onDropTask(draggedId, dateKey);
+                      }
+                    }}
                   />
                 ))}
                 {dayTasks.length > 0 ? (

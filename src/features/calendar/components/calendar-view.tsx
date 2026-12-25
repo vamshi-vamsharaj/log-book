@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { localDateKey, addDays } from "@/lib/period";
 import { parseDateParts, getWeekDays, MONTH_NAMES } from "@/features/calendar/utils";
 import {
+  useCalendarReorderTasks,
   useCalendarTasks,
   useScheduleTask,
   useUnscheduledTasks,
@@ -49,6 +50,7 @@ export function CalendarView() {
   const [addDate, setAddDate] = useState<string | null>(null);
 
   const scheduleTask = useScheduleTask();
+  const reorderTasks = useCalendarReorderTasks();
   const { data: unscheduledTasks } = useUnscheduledTasks();
   const unscheduledCount = unscheduledTasks?.length ?? 0;
 
@@ -229,13 +231,17 @@ export function CalendarView() {
     scheduleTask.mutate({ id: taskId, scheduledDate: targetDateKey });
   }
 
+  function handleReorderTasks(orderedIds: string[]) {
+    reorderTasks.mutate(orderedIds);
+  }
+
   const safeWeekStart = getWeekDays(currentDate)[0] ?? currentDate;
   const { year, month } = parseDateParts(currentDate);
 
   return (
     <div className="flex h-full flex-col min-h-0">
       {/* ── Toolbar ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 bg-background/95 backdrop-blur-sm sticky top-0 z-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 bg-background sticky top-0 z-10">
         {/* Left: navigation */}
         <div className="flex items-center gap-2">
           <button
@@ -341,6 +347,7 @@ export function CalendarView() {
                 onDateClick={handleDateClick}
                 onAddTask={handleAddTask}
                 onDropTask={handleDropTask}
+                onReorderTasks={handleReorderTasks}
               />
             )}
             {view === "week" && (
@@ -350,6 +357,7 @@ export function CalendarView() {
                 onTaskClick={handleTaskClick}
                 onDateClick={handleAddTask}
                 onDropTask={handleDropTask}
+                onReorderTasks={handleReorderTasks}
               />
             )}
             {view === "day" && (
@@ -359,6 +367,7 @@ export function CalendarView() {
                 onTaskClick={handleTaskClick}
                 onAddTask={handleAddTask}
                 onDropTask={handleDropTask}
+                onReorderTasks={handleReorderTasks}
               />
             )}
             {view === "agenda" && (
