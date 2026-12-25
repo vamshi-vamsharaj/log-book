@@ -62,12 +62,12 @@ function HorizonGoalSection({
   const completedCount = list.filter((t) => t.completed).length;
   const progress = list.length > 0 ? Math.round((completedCount / list.length) * 100) : 0;
 
-  async function handleCreate(e: React.FormEvent) {
+  function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = draft.trim();
     if (!trimmed) return;
     setDraft("");
-    await createTask.mutateAsync(trimmed);
+    createTask.mutate(trimmed);
   }
 
   return (
@@ -118,14 +118,13 @@ function HorizonGoalSection({
             onChange={(e) => setDraft(e.target.value)}
             placeholder={`Add a ${levelLabel(level).toLowerCase()} goal...`}
             className="h-8 text-xs"
-            disabled={createTask.isPending}
           />
           <Button
             type="submit"
             size="sm"
             variant="secondary"
             className="h-8 shrink-0 gap-1 text-xs"
-            disabled={!draft.trim() || createTask.isPending}
+            disabled={!draft.trim()}
           >
             <Plus className="h-3.5 w-3.5" />
             Add

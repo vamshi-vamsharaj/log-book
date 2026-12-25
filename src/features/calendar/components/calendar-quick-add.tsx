@@ -19,22 +19,18 @@ export function CalendarQuickAdd({ dateKey, onClose }: CalendarQuickAddProps) {
   const [time, setTime] = useState("");
   const createTask = useCalendarCreateTask();
 
-  async function handleSubmit(e?: React.FormEvent) {
+  function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
     const trimmed = title.trim();
     if (!trimmed || !dateKey) return;
-    try {
-      await createTask.mutateAsync({
-        title: trimmed,
-        scheduledDate: dateKey,
-        scheduledTime: time || undefined,
-      });
-      setTitle("");
-      setTime("");
-      onClose();
-    } catch {
-      // error surfaced via mutation state
-    }
+    createTask.mutate({
+      title: trimmed,
+      scheduledDate: dateKey,
+      scheduledTime: time || undefined,
+    });
+    setTitle("");
+    setTime("");
+    onClose();
   }
 
   const { day, month, year } = dateKey ? parseDateParts(dateKey) : { day: 0, month: 0, year: 0 };
@@ -86,12 +82,8 @@ export function CalendarQuickAdd({ dateKey, onClose }: CalendarQuickAddProps) {
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!title.trim() || createTask.isPending}
-            >
-              {createTask.isPending ? "Adding..." : "Add task"}
+            <Button type="submit" size="sm" disabled={!title.trim()}>
+              Add task
             </Button>
           </div>
         </form>

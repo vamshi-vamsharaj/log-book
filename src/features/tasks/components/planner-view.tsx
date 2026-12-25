@@ -87,11 +87,11 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
     router.push(`/planner/${LEVEL_TO_SLUG[level]}?period=${nextPeriodKey}`);
   }
 
-  async function handleQuickAdd() {
+  function handleQuickAdd() {
     const trimmed = quickAdd.trim();
     if (!trimmed) return;
     setQuickAdd("");
-    await createTask.mutateAsync(trimmed);
+    createTask.mutate(trimmed);
   }
 
   function handleDrop(e: React.DragEvent) {
@@ -204,7 +204,6 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
                 }
               }}
               placeholder="Add a task — just the title is enough"
-              disabled={createTask.isPending}
               className="h-7 border-none bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0"
             />
           </div>

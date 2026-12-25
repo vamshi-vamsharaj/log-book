@@ -77,19 +77,27 @@ export function useCreateTask(level: PlanningLevel, periodKey: string) {
   const queryClient = useQueryClient();
   const invalidate = useInvalidatePeriod();
   return useMutation({
-    mutationFn: (title: string) => api.post<TaskDTO>("/api/tasks", { title, level, periodKey }),
+    mutationKey: ["create-task"],
+    mutationFn: (title: string) =>
+      api.post<TaskDTO>("/api/tasks", {
+        title,
+        level,
+        periodKey,
+        ...(level === "DAY" ? { scheduledDate: periodKey } : {}),
+      }),
     onMutate: async (title) => {
       const periodQueryKey = keys.period(level, periodKey);
       await queryClient.cancelQueries({ queryKey: periodQueryKey });
-      const previous = queryClient.getQueryData<TaskDTO[]>(periodQueryKey);
-      const now = new Date().toISOString();
+      const nowMs = Date.now();
+      const tempId = `temp-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
+      const now = new Date(nowMs).toISOString();
 
       const optimistic: TaskDTO = {
-        id: `temp-${Date.now()}`,
+        id: tempId,
         userId: "",
         level,
         periodKey,
-        order: (previous?.length ?? 0),
+        order: nowMs,
         title,
         description: null,
         completed: false,
@@ -111,14 +119,26 @@ export function useCreateTask(level: PlanningLevel, periodKey: string) {
         old ? [...old, optimistic] : [optimistic],
       );
 
-      return { previous };
+      return { tempId };
+    },
+    onSuccess: (created, _title, context) => {
+      if (!context?.tempId) return;
+      queryClient.setQueryData<TaskDTO[]>(keys.period(level, periodKey), (old) =>
+        old?.map((t) => (t.id === context.tempId ? created : t)),
+      );
     },
     onError: (_err, _title, context) => {
-      if (context?.previous !== undefined) {
-        queryClient.setQueryData(keys.period(level, periodKey), context.previous);
+      if (context?.tempId) {
+        queryClient.setQueryData<TaskDTO[]>(keys.period(level, periodKey), (old) =>
+          old?.filter((t) => t.id !== context.tempId),
+        );
       }
     },
-    onSettled: () => invalidate(level, periodKey),
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: ["create-task"] }) <= 1) {
+        invalidate(level, periodKey);
+      }
+    },
   });
 }
 

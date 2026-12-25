@@ -242,6 +242,7 @@ export function useUnskipTask() {
 export function useCalendarCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["create-task"],
     mutationFn: ({
       title,
       scheduledDate,
@@ -263,16 +264,17 @@ export function useCalendarCreateTask() {
         queryClient.cancelQueries({ queryKey: ["calendar"] }),
         queryClient.cancelQueries({ queryKey: ["tasks"] }),
       ]);
-      const snapshot = snapshotCaches(queryClient);
       const today = localDateKey();
-      const now = new Date().toISOString();
+      const nowMs = Date.now();
+      const tempId = `temp-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
+      const now = new Date(nowMs).toISOString();
 
       const optimisticTask: CalendarTaskDTO = {
-        id: `temp-${Date.now()}`,
+        id: tempId,
         userId: "",
         level: "DAY",
         periodKey: scheduledDate,
-        order: 9999,
+        order: nowMs,
         title,
         description: null,
         completed: false,
@@ -297,14 +299,42 @@ export function useCalendarCreateTask() {
         (old) => (old ? [...old, optimisticTask] : [optimisticTask]),
       );
 
-      return snapshot;
+      return { tempId };
     },
-    onError: (_err, _vars, snapshot) => {
-      restoreSnapshot(queryClient, snapshot);
+    onSuccess: (created, _vars, context) => {
+      if (!context?.tempId) return;
+      const today = localDateKey();
+      queryClient.setQueriesData<CalendarTaskDTO[]>(
+        { queryKey: ["calendar", "tasks"] },
+        (old) =>
+          old?.map((t) =>
+            t.id === context.tempId
+              ? {
+                  ...created,
+                  isCarriedForward:
+                    Boolean(created.scheduledDate) &&
+                    created.scheduledDate! < today &&
+                    !created.completed &&
+                    !created.skippedAt,
+                  originalDate: created.scheduledDate ?? "",
+                }
+              : t,
+          ),
+      );
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.tempId) {
+        queryClient.setQueriesData<CalendarTaskDTO[]>(
+          { queryKey: ["calendar", "tasks"] },
+          (old) => old?.filter((t) => t.id !== context.tempId),
+        );
+      }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["calendar"] });
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      if (queryClient.isMutating({ mutationKey: ["create-task"] }) <= 1) {
+        queryClient.invalidateQueries({ queryKey: ["calendar"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      }
     },
   });
 }
@@ -320,6 +350,7 @@ export function useUnscheduledTasks() {
 export function useCreateUnscheduledTask() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["create-task"],
     mutationFn: ({
       title,
       estimatedMinutes,
@@ -329,16 +360,17 @@ export function useCreateUnscheduledTask() {
     }) => api.post<TaskDTO>("/api/tasks/unscheduled", { title, estimatedMinutes }),
     onMutate: async ({ title, estimatedMinutes }) => {
       await queryClient.cancelQueries({ queryKey: ["tasks", "unscheduled"] });
-      const snapshot = snapshotCaches(queryClient);
-      const now = new Date().toISOString();
+      const nowMs = Date.now();
+      const tempId = `temp-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
+      const now = new Date(nowMs).toISOString();
       const today = localDateKey();
 
       const optimisticTask: TaskDTO = {
-        id: `temp-${Date.now()}`,
+        id: tempId,
         userId: "",
         level: "DAY",
         periodKey: today,
-        order: 0,
+        order: -nowMs,
         title,
         description: null,
         completed: false,
@@ -360,14 +392,26 @@ export function useCreateUnscheduledTask() {
         old ? [optimisticTask, ...old] : [optimisticTask],
       );
 
-      return snapshot;
+      return { tempId };
     },
-    onError: (_err, _vars, snapshot) => {
-      restoreSnapshot(queryClient, snapshot);
+    onSuccess: (created, _vars, context) => {
+      if (!context?.tempId) return;
+      queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) =>
+        old?.map((t) => (t.id === context.tempId ? created : t)),
+      );
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.tempId) {
+        queryClient.setQueryData<TaskDTO[]>(["tasks", "unscheduled"], (old) =>
+          old?.filter((t) => t.id !== context.tempId),
+        );
+      }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      if (queryClient.isMutating({ mutationKey: ["create-task"] }) <= 1) {
+        queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      }
     },
   });
 }

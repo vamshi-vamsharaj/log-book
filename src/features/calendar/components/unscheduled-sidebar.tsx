@@ -119,12 +119,12 @@ export function UnscheduledSidebar({
     }
   }
 
-  async function handleAdd(e?: React.FormEvent) {
+  function handleAdd(e?: React.FormEvent) {
     e?.preventDefault();
     const trimmed = newTitle.trim();
-    if (!trimmed || createTask.isPending) return;
+    if (!trimmed) return;
     setNewTitle("");
-    await createTask.mutateAsync({ title: trimmed });
+    createTask.mutate({ title: trimmed });
   }
 
   function handleScheduleToday(task: TaskDTO, e: React.MouseEvent) {
@@ -211,7 +211,7 @@ export function UnscheduledSidebar({
           />
           <button
             type="submit"
-            disabled={!newTitle.trim() || createTask.isPending}
+            disabled={!newTitle.trim()}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             <Plus className="h-4 w-4" />
