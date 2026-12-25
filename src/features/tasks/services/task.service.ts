@@ -133,7 +133,6 @@ export async function getRecommendations(userId: string, level: PlanningLevel, p
 }
 
 export async function createTask(userId: string, input: CreateTaskInput) {
-  const order = await repo.nextOrder(userId, input.level, input.periodKey);
   // Default scheduledDate to periodKey for DAY-level tasks unless explicitly passed as null (unscheduled)
   const resolvedScheduledDate =
     input.scheduledDate !== undefined
@@ -141,6 +140,12 @@ export async function createTask(userId: string, input: CreateTaskInput) {
       : input.level === "DAY"
         ? input.periodKey
         : null;
+
+  // Timestamp-based ordering skips an extra SELECT round-trip before INSERT:
+  // unscheduled inbox items use negative timestamps so newest appear at the top;
+  // scheduled/horizon tasks use positive timestamps so newest appear at the bottom.
+  const order =
+    input.level === "DAY" && resolvedScheduledDate === null ? -Date.now() : Date.now();
 
   return repo.createTask({
     userId,
