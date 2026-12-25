@@ -40,6 +40,7 @@ export async function importTask(userId: string, input: ImportTaskInput) {
     periodKey: input.periodKey,
     title: input.title ?? source.title,
     order,
+    ...(input.level === "DAY" ? { scheduledDate: input.periodKey } : {}),
     sourceTaskId: source.id,
     sourceLinkType: "IMPORTED",
   });
@@ -133,6 +134,13 @@ export async function getRecommendations(userId: string, level: PlanningLevel, p
 
 export async function createTask(userId: string, input: CreateTaskInput) {
   const order = await repo.nextOrder(userId, input.level, input.periodKey);
+  // Default scheduledDate to periodKey for DAY-level tasks unless explicitly passed as null (unscheduled)
+  const resolvedScheduledDate =
+    input.scheduledDate !== undefined
+      ? input.scheduledDate
+      : input.level === "DAY"
+        ? input.periodKey
+        : null;
 
   return repo.createTask({
     userId,
@@ -140,7 +148,7 @@ export async function createTask(userId: string, input: CreateTaskInput) {
     periodKey: input.periodKey,
     title: input.title,
     order,
-    scheduledDate: input.scheduledDate ?? null,
+    scheduledDate: resolvedScheduledDate,
     scheduledTime: input.scheduledTime ?? null,
     estimatedMinutes: input.estimatedMinutes ?? null,
     description: repo.toDescriptionJson(sanitizeDescription(input.description)),

@@ -112,6 +112,7 @@ export function listUnscheduledTasks(userId: string, tx: Tx = db) {
   return tx.task.findMany({
     where: {
       userId,
+      level: "DAY",
       scheduledDate: null,
       deletedAt: null,
       completed: false,
