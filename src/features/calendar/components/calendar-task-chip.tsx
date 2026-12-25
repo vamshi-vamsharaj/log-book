@@ -4,7 +4,7 @@ import { AlertCircle, Check, Clock, RotateCcw, SkipForward } from "lucide-react"
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
-import { formatDuration, formatTime, getSkipDateKey, todayKey } from "@/features/calendar/utils";
+import { formatDuration, formatTime, getSkipDateKey, isTaskCompletedOnDate, todayKey } from "@/features/calendar/utils";
 import {
   useCalendarUpdateTask,
   useSkipTask,
@@ -50,6 +50,7 @@ export function CalendarTaskChip({
   const unskipTask = useUnskipTask();
 
   const today = todayKey();
+  const isCompletedOnCell = isTaskCompletedOnDate(task, cellDate);
   const skipDate = getSkipDateKey(task);
   // A task is only shown as skipped on or after the day it was skipped;
   // earlier carried days continue showing its carried/not-done history.
@@ -60,7 +61,7 @@ export function CalendarTaskChip({
   const isOriginalPastUncompleted =
     isPastCell &&
     task.scheduledDate === cellDate &&
-    !task.completed &&
+    !isCompletedOnCell &&
     !isSkipped;
 
   // Is this chip rendered on a subsequent day (after original date, up through today) as a carried-forward task?
@@ -69,12 +70,21 @@ export function CalendarTaskChip({
     Boolean(task.scheduledDate) &&
     task.scheduledDate! < cellDate! &&
     cellDate! <= today &&
-    !task.completed &&
+    !isCompletedOnCell &&
     !isSkipped;
 
   function handleToggleComplete(e: React.MouseEvent) {
     e.stopPropagation();
-    updateTask.mutate({ id: task.id, completed: !task.completed });
+    const nextCompleted = !isCompletedOnCell;
+    const completedAt =
+      nextCompleted && cellDate && cellDate < today
+        ? new Date(`${cellDate}T12:00:00`).toISOString()
+        : undefined;
+    updateTask.mutate({
+      id: task.id,
+      completed: nextCompleted,
+      ...(completedAt ? { completedAt } : {}),
+    });
   }
 
   function handleSkip(e: React.MouseEvent) {
@@ -88,7 +98,7 @@ export function CalendarTaskChip({
   }
 
   const hasCompactBadges =
-    compact && (isOriginalPastUncompleted || isCarriedForward || (isSkipped && !task.completed));
+    compact && (isOriginalPastUncompleted || isCarriedForward || (isSkipped && !isCompletedOnCell));
 
   return (
     <div
@@ -162,7 +172,7 @@ export function CalendarTaskChip({
           "before:pointer-events-none before:absolute before:inset-x-1 before:-top-0.5 before:h-0.5 before:rounded-full before:bg-primary",
         dropPosition === "after" &&
           "after:pointer-events-none after:absolute after:inset-x-1 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-primary",
-        task.completed
+        isCompletedOnCell
           ? "border-border/50 bg-muted/50 text-muted-foreground"
           : isOriginalPastUncompleted
             ? "border-l-2 border-l-rose-500 border-t-border/50 border-r-border/50 border-b-border/50 bg-rose-50/70 text-foreground dark:bg-rose-950/30"
@@ -176,18 +186,18 @@ export function CalendarTaskChip({
       {/* Complete button */}
       <button
         type="button"
-        aria-label={task.completed ? "Mark as not done" : "Mark as done"}
+        aria-label={isCompletedOnCell ? "Mark as not done" : "Mark as done"}
         onClick={handleToggleComplete}
         className={cn(
           "mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-all",
-          task.completed
+          isCompletedOnCell
             ? "border-primary bg-primary text-primary-foreground"
             : isOriginalPastUncompleted
               ? "border-rose-400 bg-rose-100/60 hover:border-rose-600 dark:border-rose-700 dark:bg-rose-950/40"
               : "border-muted-foreground/45 hover:border-primary/70",
         )}
       >
-        {task.completed && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+        {isCompletedOnCell && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
       </button>
 
       {/* Task info — full wrapping title */}
@@ -195,8 +205,8 @@ export function CalendarTaskChip({
         <p
           className={cn(
             "whitespace-normal break-words font-medium leading-[1.35]",
-            task.completed && "font-normal line-through opacity-75",
-            isSkipped && !task.completed && "opacity-65",
+            isCompletedOnCell && "font-normal line-through opacity-75",
+            isSkipped && !isCompletedOnCell && "opacity-65",
           )}
         >
           {!compact && task.scheduledTime ? (
@@ -224,7 +234,7 @@ export function CalendarTaskChip({
                 Carried
               </span>
             ) : null}
-            {isSkipped && !task.completed ? (
+            {isSkipped && !isCompletedOnCell ? (
               <span className="inline-flex items-center rounded bg-amber-100/90 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                 Skipped
               </span>
@@ -261,7 +271,7 @@ export function CalendarTaskChip({
               </span>
             ) : null}
 
-            {isSkipped && !task.completed ? (
+            {isSkipped && !isCompletedOnCell ? (
               <button
                 type="button"
                 onClick={handleUnskip}

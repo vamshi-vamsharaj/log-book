@@ -79,11 +79,32 @@ export function getSkipDateKey(task: { skippedAt: string | null }): string | nul
   return localDateKey(new Date(task.skippedAt));
 }
 
+/** Returns the local date key ("YYYY-MM-DD") when a task was completed, or null. */
+export function getCompletedDateKey(task: {
+  completed: boolean;
+  completedAt: string | null;
+  scheduledDate?: string | null;
+}): string | null {
+  if (!task.completed) return null;
+  if (task.completedAt) return localDateKey(new Date(task.completedAt));
+  return task.scheduledDate ?? null;
+}
+
+/** Whether a task is considered completed on a specific calendar date (`dateKey`). */
+export function isTaskCompletedOnDate(
+  task: { completed: boolean; completedAt: string | null; scheduledDate?: string | null },
+  dateKey?: string,
+): boolean {
+  if (!task.completed) return false;
+  if (!dateKey) return true;
+  return getCompletedDateKey(task) === dateKey;
+}
+
 /** Returns tasks visible on a given day:
- *  1. Tasks originally scheduled for that day.
- *  2. Tasks carried forward: uncompleted tasks originally scheduled before this date
- *     that continue to appear on every day from their original date through today
- *     (or through the day they were skipped, staying on carried days and skipping following days).
+ *  1. Tasks originally scheduled for that day (always preserved on their created day).
+ *  2. Carried-forward days after `scheduledDate` up through `today`, stopping after
+ *     the day a task was skipped or completed (so intermediate days stay carried, and
+ *     only the completion day shows completed).
  */
 export function getTasksForDay(
   tasks: CalendarTaskDTO[],
@@ -94,9 +115,12 @@ export function getTasksForDay(
     if (!task.scheduledDate) return false;
     // 1. Task originally scheduled for this date
     if (task.scheduledDate === dateKey) return true;
-    // 2. Carried-forward task: stays on carried days up through the skip day (if skipped),
-    //    and stops appearing on all following next days.
-    if (task.scheduledDate < dateKey && dateKey <= today && !task.completed) {
+    // 2. Carried-forward days (after original date, up through today)
+    if (task.scheduledDate < dateKey && dateKey <= today) {
+      const completedDate = getCompletedDateKey(task);
+      if (completedDate) {
+        return dateKey <= completedDate;
+      }
       const skipDate = getSkipDateKey(task);
       if (!skipDate || dateKey <= skipDate) {
         return true;
