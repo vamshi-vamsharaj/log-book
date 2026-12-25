@@ -44,8 +44,8 @@ export async function GET(request: NextRequest) {
       },
       select: TASK_SELECT,
       orderBy: [
-        { scheduledTime: "asc" },
         { order: "asc" },
+        { scheduledTime: "asc" },
         { createdAt: "asc" },
       ],
     });

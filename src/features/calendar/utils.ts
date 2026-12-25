@@ -106,6 +106,27 @@ export function getTasksForDay(
   });
 }
 
+/** Computes a reordered ID list when moving `draggedId` before or after `targetId`. */
+export function computeReorderedIds(
+  currentIds: string[],
+  draggedId: string,
+  targetId: string,
+  position: "before" | "after",
+): string[] | null {
+  if (draggedId === targetId) return null;
+  if (!currentIds.includes(draggedId) || !currentIds.includes(targetId)) {
+    return null;
+  }
+
+  const without = currentIds.filter((id) => id !== draggedId);
+  const targetIndex = without.indexOf(targetId);
+  const insertIndex = position === "after" ? targetIndex + 1 : targetIndex;
+  without.splice(insertIndex, 0, draggedId);
+
+  const changed = without.some((id, index) => id !== currentIds[index]);
+  return changed ? without : null;
+}
+
 /** Format time from "HH:mm" to "h:mm AM/PM" */
 export function formatTime(time: string): string {
   const [hStr, mStr] = time.split(":");

@@ -155,6 +155,23 @@ export async function createTask(userId: string, input: CreateTaskInput) {
   });
 }
 
+export async function reorderTasks(userId: string, orderedIds: string[]) {
+  if (orderedIds.length === 0) return { success: true };
+
+  await repo.runInTransaction(async (tx) => {
+    await Promise.all(
+      orderedIds.map((taskId, index) =>
+        tx.task.updateMany({
+          where: { id: taskId, userId, deletedAt: null },
+          data: { order: index },
+        }),
+      ),
+    );
+  });
+
+  return { success: true };
+}
+
 export async function listPeriodTasks(
   userId: string,
   level: PlanningLevel,
