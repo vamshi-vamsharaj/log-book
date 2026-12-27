@@ -103,6 +103,7 @@ model Task {
   level       PlanningLevel
   periodKey   String
   order       Float         @default(0)
+  dayOrders   Json?
   title       String
   description Json?
 
