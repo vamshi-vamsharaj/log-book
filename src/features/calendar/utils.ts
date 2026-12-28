@@ -1,4 +1,5 @@
 import { addDays, localDateKey, weekdayIndex } from "@/lib/period";
+import { compareTasksForDate } from "@/lib/task-order";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
 
 export const MONTH_NAMES = [
@@ -100,7 +101,7 @@ export function isTaskCompletedOnDate(
   return getCompletedDateKey(task) === dateKey;
 }
 
-/** Returns tasks visible on a given day:
+/** Returns tasks visible on a given day sorted by date-effective order:
  *  1. Tasks originally scheduled for that day (always preserved on their created day).
  *  2. Carried-forward days after `scheduledDate` up through `today`, stopping after
  *     the day a task was skipped or completed (so intermediate days stay carried, and
@@ -111,23 +112,25 @@ export function getTasksForDay(
   dateKey: string,
   today: string,
 ): CalendarTaskDTO[] {
-  return tasks.filter((task) => {
-    if (!task.scheduledDate) return false;
-    // 1. Task originally scheduled for this date
-    if (task.scheduledDate === dateKey) return true;
-    // 2. Carried-forward days (after original date, up through today)
-    if (task.scheduledDate < dateKey && dateKey <= today) {
-      const completedDate = getCompletedDateKey(task);
-      if (completedDate) {
-        return dateKey <= completedDate;
+  return tasks
+    .filter((task) => {
+      if (!task.scheduledDate) return false;
+      // 1. Task originally scheduled for this date
+      if (task.scheduledDate === dateKey) return true;
+      // 2. Carried-forward days (after original date, up through today)
+      if (task.scheduledDate < dateKey && dateKey <= today) {
+        const completedDate = getCompletedDateKey(task);
+        if (completedDate) {
+          return dateKey <= completedDate;
+        }
+        const skipDate = getSkipDateKey(task);
+        if (!skipDate || dateKey <= skipDate) {
+          return true;
+        }
       }
-      const skipDate = getSkipDateKey(task);
-      if (!skipDate || dateKey <= skipDate) {
-        return true;
-      }
-    }
-    return false;
-  });
+      return false;
+    })
+    .sort((a, b) => compareTasksForDate(a, b, dateKey));
 }
 
 /** Computes a reordered ID list when moving `draggedId` before or after `targetId`. */
