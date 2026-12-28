@@ -6,6 +6,7 @@ import type { PrismaClient } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { RichTextDoc } from "@/lib/description";
 import { addDays, localDateKey, type PlanningLevel } from "@/lib/period";
+import { compareTasksForDate } from "@/lib/task-order";
 
 type Tx = PrismaClient | Prisma.TransactionClient;
 
@@ -28,6 +29,7 @@ export const TASK_SELECT = {
   level: true,
   periodKey: true,
   order: true,
+  dayOrders: true,
   title: true,
   description: true,
   completed: true,
@@ -114,7 +116,7 @@ export async function listPeriodTasks(
     return rows;
   }
 
-  return rows.filter((row) => {
+  const filtered = rows.filter((row) => {
     if (row.periodKey >= periodKey) return true;
     if (row.completed) {
       return Boolean(row.completedAt) && localDateKey(row.completedAt!) === periodKey;
@@ -123,6 +125,8 @@ export async function listPeriodTasks(
     // Keep tasks skipped today visible on Today Planner; hide tasks skipped before today
     return !row.skippedAt || localDateKey(row.skippedAt) >= today;
   });
+
+  return filtered.sort((a, b) => compareTasksForDate(a, b, periodKey));
 }
 
 export function listUnscheduledTasks(userId: string, tx: Tx = db) {
@@ -212,6 +216,34 @@ export function restoreTask(taskId: string, tx: Tx = db) {
 
 export function runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return db.$transaction(fn);
+}
+
+export function findOwnedTasksForReorder(userId: string, taskIds: string[], tx: Tx = db) {
+  return tx.task.findMany({
+    where: { id: { in: taskIds }, userId, deletedAt: null },
+    select: { id: true, scheduledDate: true, dayOrders: true },
+  });
+}
+
+export function applyBatchTaskUpdates(
+  updates: Array<{
+    taskId: string;
+    userId: string;
+    order?: number;
+    dayOrders?: Prisma.InputJsonValue;
+  }>,
+) {
+  return db.$transaction(
+    updates.map((u) =>
+      db.task.updateMany({
+        where: { id: u.taskId, userId: u.userId, deletedAt: null },
+        data: {
+          ...(u.order !== undefined ? { order: u.order } : {}),
+          ...(u.dayOrders !== undefined ? { dayOrders: u.dayOrders } : {}),
+        },
+      }),
+    ),
+  );
 }
 
 export function createSubtask(taskId: string, title: string, order: number, tx: Tx = db) {
