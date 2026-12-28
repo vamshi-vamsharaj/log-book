@@ -1,7 +1,9 @@
 
+import { Prisma } from "@prisma/client";
 import { AppError } from "@/lib/errors";
 import { currentPeriodKey, getPeriodRange, higherLevels, isValidPeriodKey, localDateKey, overlappingPeriodKeys, periodKeyFor } from "@/lib/period";
 import { sanitizeDescription } from "@/lib/description";
+import { parseDayOrders } from "@/lib/task-order";
 import * as repo from "@/features/tasks/repositories/task.repository";
 import type {
   BreakDownTaskInput,
@@ -160,19 +162,50 @@ export async function createTask(userId: string, input: CreateTaskInput) {
   });
 }
 
-export async function reorderTasks(userId: string, orderedIds: string[]) {
-  if (orderedIds.length === 0) return { success: true };
-
-  await repo.runInTransaction(async (tx) => {
-    await Promise.all(
-      orderedIds.map((taskId, index) =>
-        tx.task.updateMany({
-          where: { id: taskId, userId, deletedAt: null },
-          data: { order: index },
-        }),
-      ),
-    );
+export async function reorderTasks(userId: string, orderedIds: string[], date?: string) {
+  const seen = new Set<string>();
+  const cleanIds = orderedIds.filter((id) => {
+    if (id.startsWith("temp-") || seen.has(id)) return false;
+    seen.add(id);
+    return true;
   });
+  if (cleanIds.length === 0) return { success: true };
+
+  if (!date) {
+    await repo.applyBatchTaskUpdates(
+      cleanIds.map((taskId, index) => ({ taskId, userId, order: index })),
+    );
+    return { success: true };
+  }
+
+  const existingRows = await repo.findOwnedTasksForReorder(userId, cleanIds);
+  const byId = new Map(existingRows.map((row) => [row.id, row]));
+
+  const updates: Array<{
+    taskId: string;
+    userId: string;
+    order?: number;
+    dayOrders: Prisma.InputJsonValue;
+  }> = [];
+
+  cleanIds.forEach((taskId, index) => {
+    const existing = byId.get(taskId);
+    if (!existing) return;
+    const nextDayOrders = {
+      ...(parseDayOrders(existing.dayOrders) ?? {}),
+      [date]: index,
+    };
+    updates.push({
+      taskId,
+      userId,
+      ...(existing.scheduledDate === date ? { order: index } : {}),
+      dayOrders: nextDayOrders as unknown as Prisma.InputJsonValue,
+    });
+  });
+
+  if (updates.length > 0) {
+    await repo.applyBatchTaskUpdates(updates);
+  }
 
   return { success: true };
 }
@@ -224,6 +257,9 @@ export async function updateTask(userId: string, taskId: string, input: UpdateTa
   }
   if (input.remindAt !== undefined) {
     data.remindAt = input.remindAt ? new Date(input.remindAt) : null;
+  }
+  if (input.scheduledDate !== undefined && input.scheduledDate !== existing.scheduledDate) {
+    data.dayOrders = Prisma.DbNull;
   }
   if (input.scheduledDate !== undefined && input.scheduledDate !== null && existing.level === "DAY") {
     data.periodKey = input.scheduledDate;
