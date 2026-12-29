@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api-client";
 import { localDateKey, type PlanningLevel } from "@/lib/period";
+import { compareTasksForDate, type DayOrderMap } from "@/lib/task-order";
 import { useUndo } from "@/contexts/undo-context";
 import type { RichTextDoc } from "@/lib/description";
 
@@ -20,6 +21,7 @@ export interface TaskDTO {
   level: PlanningLevel;
   periodKey: string;
   order: number;
+  dayOrders?: DayOrderMap | null;
   title: string;
   description: RichTextDoc | null;
   completed: boolean;
@@ -445,9 +447,15 @@ export function useUnskipTask() {
 export function useReorderTasks(level: PlanningLevel, periodKey: string) {
   const queryClient = useQueryClient();
   const invalidate = useInvalidatePeriod();
+  const effectiveDate = level === "DAY" ? periodKey : undefined;
+
   return useMutation({
+    mutationKey: ["reorder-tasks"],
     mutationFn: (orderedIds: string[]) =>
-      api.post<{ success: boolean }>("/api/tasks/reorder", { orderedIds }),
+      api.post<{ success: boolean }>("/api/tasks/reorder", {
+        orderedIds,
+        ...(effectiveDate ? { date: effectiveDate } : {}),
+      }),
     onMutate: async (orderedIds) => {
       const periodQueryKey = keys.period(level, periodKey);
       await Promise.all([
@@ -457,18 +465,42 @@ export function useReorderTasks(level: PlanningLevel, periodKey: string) {
       const previous = queryClient.getQueryData<TaskDTO[]>(periodQueryKey);
       const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
 
-      queryClient.setQueryData<TaskDTO[]>(periodQueryKey, (old) => {
-        if (!old) return old;
-        return [...old]
-          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
-          .sort((a, b) => a.order - b.order);
-      });
+      const applyReorder = (list: TaskDTO[]) => {
+        const updated = list.map((t) => {
+          const nextOrder = orderMap.get(t.id);
+          if (nextOrder === undefined) return t;
+          if (effectiveDate) {
+            return {
+              ...t,
+              dayOrders: { ...(t.dayOrders ?? {}), [effectiveDate]: nextOrder },
+              ...(t.scheduledDate === effectiveDate ? { order: nextOrder } : {}),
+            };
+          }
+          return { ...t, order: nextOrder };
+        });
+        return effectiveDate
+          ? updated.sort((a, b) => compareTasksForDate(a, b, effectiveDate))
+          : updated.sort((a, b) => a.order - b.order);
+      };
+
+      queryClient.setQueryData<TaskDTO[]>(periodQueryKey, (old) =>
+        old ? applyReorder(old) : old,
+      );
 
       queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["calendar", "tasks"] }, (old) => {
         if (!old) return old;
-        return [...old]
-          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
-          .sort((a, b) => a.order - b.order);
+        return old.map((t) => {
+          const nextOrder = orderMap.get(t.id);
+          if (nextOrder === undefined) return t;
+          if (effectiveDate) {
+            return {
+              ...t,
+              dayOrders: { ...(t.dayOrders ?? {}), [effectiveDate]: nextOrder },
+              ...(t.scheduledDate === effectiveDate ? { order: nextOrder } : {}),
+            };
+          }
+          return { ...t, order: nextOrder };
+        });
       });
 
       return { previous };
@@ -477,7 +509,12 @@ export function useReorderTasks(level: PlanningLevel, periodKey: string) {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(keys.period(level, periodKey), context.previous);
       }
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
     },
-    onSettled: () => invalidate(level, periodKey),
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: ["reorder-tasks"] }) <= 1) {
+        invalidate(level, periodKey);
+      }
+    },
   });
 }
