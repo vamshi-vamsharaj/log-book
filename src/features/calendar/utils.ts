@@ -154,6 +154,35 @@ export function computeReorderedIds(
   return changed ? without : null;
 }
 
+/**
+ * Resolves a drop inside a list container (including gaps, top header, or bottom padding)
+ * to a reordered ID list by comparing pointer Y against `[data-reorder-id]` elements.
+ */
+export function computeContainerReorderDrop(
+  container: Element,
+  clientY: number,
+  currentIds: string[],
+  draggedId: string,
+): string[] | null {
+  if (!currentIds.includes(draggedId) || currentIds.length < 2) return null;
+
+  const nodes = Array.from(container.querySelectorAll<HTMLElement>("[data-reorder-id]"))
+    .map((el) => ({ id: el.dataset.reorderId ?? "", rect: el.getBoundingClientRect() }))
+    .filter((item) => item.id && currentIds.includes(item.id));
+
+  if (nodes.length === 0) return null;
+
+  for (const node of nodes) {
+    const midY = node.rect.top + node.rect.height / 2;
+    if (clientY < midY) {
+      return computeReorderedIds(currentIds, draggedId, node.id, "before");
+    }
+  }
+
+  const lastNode = nodes[nodes.length - 1]!;
+  return computeReorderedIds(currentIds, draggedId, lastNode.id, "after");
+}
+
 /** Format time from "HH:mm" to "h:mm AM/PM" */
 export function formatTime(time: string): string {
   const [hStr, mStr] = time.split(":");
