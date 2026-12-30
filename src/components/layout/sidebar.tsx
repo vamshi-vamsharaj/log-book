@@ -25,7 +25,7 @@ export function Sidebar() {
     <aside
       style={collapsed ? undefined : { width }}
       className={cn(
-        "relative hidden shrink-0 flex-col border-r bg-background md:flex",
+        "relative hidden h-full shrink-0 flex-col border-r bg-background md:flex",
         !isResizing && "transition-[width] duration-200",
         collapsed && "w-16",
       )}
