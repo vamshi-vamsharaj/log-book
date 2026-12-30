@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api } from "@/lib/api-client";
 import { localDateKey } from "@/lib/period";
+import { compareTasksForDate } from "@/lib/task-order";
 import { useUndo } from "@/contexts/undo-context";
 import type { TaskDTO } from "@/features/tasks/hooks/use-planner-tasks";
 
@@ -464,6 +465,7 @@ export function useScheduleTask() {
         ...foundTask,
         scheduledDate,
         scheduledTime: nextTime,
+        dayOrders: null,
         ...(scheduledDate !== null && foundTask.level === "DAY"
           ? { periodKey: scheduledDate }
           : {}),
@@ -546,12 +548,22 @@ export function useScheduleTask() {
   });
 }
 
+export type ReorderTasksInput =
+  | string[]
+  | { orderedIds: string[]; date?: string };
+
 export function useCalendarReorderTasks() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (orderedIds: string[]) =>
-      api.post<{ success: boolean }>("/api/tasks/reorder", { orderedIds }),
-    onMutate: async (orderedIds) => {
+    mutationKey: ["reorder-tasks"],
+    mutationFn: (input: ReorderTasksInput) => {
+      const payload = Array.isArray(input) ? { orderedIds: input } : input;
+      return api.post<{ success: boolean }>("/api/tasks/reorder", payload);
+    },
+    onMutate: async (input) => {
+      const orderedIds = Array.isArray(input) ? input : input.orderedIds;
+      const date = Array.isArray(input) ? undefined : input.date;
+
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["calendar"] }),
         queryClient.cancelQueries({ queryKey: ["tasks"] }),
@@ -563,28 +575,64 @@ export function useCalendarReorderTasks() {
         { queryKey: ["calendar", "tasks"] },
         (old) => {
           if (!old) return old;
-          return [...old]
-            .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
-            .sort((a, b) => a.order - b.order);
+          const updated = old.map((t) => {
+            const nextOrder = orderMap.get(t.id);
+            if (nextOrder === undefined) return t;
+            if (date) {
+              return {
+                ...t,
+                dayOrders: { ...(t.dayOrders ?? {}), [date]: nextOrder },
+                ...(t.scheduledDate === date ? { order: nextOrder } : {}),
+              };
+            }
+            return { ...t, order: nextOrder };
+          });
+          return date ? updated : [...updated].sort((a, b) => a.order - b.order);
         },
       );
 
-      queryClient.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (old) => {
-        if (!old) return old;
-        return [...old]
-          .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
-          .sort((a, b) => a.order - b.order);
-      });
+      for (const [key] of snapshot.tasks) {
+        if (key[0] === "tasks" && key[1] === "unscheduled") {
+          if (!date) {
+            queryClient.setQueryData<TaskDTO[]>(key, (old) => {
+              if (!old) return old;
+              return [...old]
+                .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
+                .sort((a, b) => a.order - b.order);
+            });
+          }
+        } else if (key[0] === "tasks" && key[1] === "DAY" && typeof key[2] === "string") {
+          const periodKey = key[2];
+          queryClient.setQueryData<TaskDTO[]>(key, (old) => {
+            if (!old) return old;
+            const updated = old.map((t) => {
+              const nextOrder = orderMap.get(t.id);
+              if (nextOrder === undefined) return t;
+              if (date) {
+                return {
+                  ...t,
+                  dayOrders: { ...(t.dayOrders ?? {}), [date]: nextOrder },
+                  ...(t.scheduledDate === date ? { order: nextOrder } : {}),
+                };
+              }
+              return { ...t, order: nextOrder };
+            });
+            return [...updated].sort((a, b) => compareTasksForDate(a, b, periodKey));
+          });
+        }
+      }
 
       return snapshot;
     },
-    onError: (_err, _ids, snapshot) => {
+    onError: (_err, _vars, snapshot) => {
       restoreSnapshot(queryClient, snapshot);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
-      queryClient.invalidateQueries({ queryKey: ["calendar"] });
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      if (queryClient.isMutating({ mutationKey: ["reorder-tasks"] }) <= 1) {
+        queryClient.invalidateQueries({ queryKey: ["tasks", "unscheduled"] });
+        queryClient.invalidateQueries({ queryKey: ["calendar"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      }
     },
   });
 }
