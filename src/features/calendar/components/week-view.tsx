@@ -5,7 +5,16 @@ import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
-import { computeReorderedIds, getWeekDays, getTasksForDay, parseDateParts, SHORT_MONTH_NAMES, WEEKDAY_LABELS } from "@/features/calendar/utils";
+import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
+import {
+  computeContainerReorderDrop,
+  computeReorderedIds,
+  getWeekDays,
+  getTasksForDay,
+  parseDateParts,
+  SHORT_MONTH_NAMES,
+  WEEKDAY_LABELS,
+} from "@/features/calendar/utils";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
 
@@ -15,13 +24,15 @@ interface WeekViewProps {
   onTaskClick: (task: CalendarTaskDTO) => void;
   onDateClick: (dateKey: string) => void;
   onDropTask?: (taskId: string, targetDateKey: string) => void;
-  onReorderTasks?: (orderedIds: string[]) => void;
+  onReorderTasks?: (orderedIds: string[], dateKey: string) => void;
 }
 
 export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDropTask, onReorderTasks }: WeekViewProps) {
   const today = localDateKey();
   const days = useMemo(() => getWeekDays(weekStartDate), [weekStartDate]);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const { containerRef, handleDragOver: handleScrollDragOver, stopAutoScroll } =
+    useDragAutoScroll<HTMLDivElement>();
 
   const tasksByDay = useMemo(() => {
     const map = new Map<string, CalendarTaskDTO[]>();
@@ -71,7 +82,17 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
       </div>
 
       {/* Task columns */}
-      <div className="grid grid-cols-7 flex-1 min-h-0 overflow-y-auto">
+      <div
+        ref={containerRef}
+        onDragOver={handleScrollDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            stopAutoScroll();
+          }
+        }}
+        onDrop={stopAutoScroll}
+        className="grid grid-cols-7 flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+      >
         {days.map((dateKey) => {
           const isToday = dateKey === today;
           const isDraggingOver = dragOverDate === dateKey;
@@ -93,8 +114,23 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOverDate(null);
+                stopAutoScroll();
                 const taskId = e.dataTransfer.getData("text/plain");
-                if (taskId && onDropTask && !dayTasks.some((t) => t.id === taskId)) {
+                if (!taskId) return;
+                const currentIds = dayTasks.map((t) => t.id);
+                if (currentIds.includes(taskId)) {
+                  const reordered = computeContainerReorderDrop(
+                    e.currentTarget,
+                    e.clientY,
+                    currentIds,
+                    taskId,
+                  );
+                  if (reordered && onReorderTasks) {
+                    onReorderTasks(reordered, dateKey);
+                  }
+                  return;
+                }
+                if (onDropTask) {
                   onDropTask(taskId, dateKey);
                 }
               }}
@@ -128,10 +164,11 @@ export function WeekView({ weekStartDate, tasks, onTaskClick, onDateClick, onDro
                     onClick={onTaskClick}
                     onChipDrop={(draggedId, targetId, pos) => {
                       setDragOverDate(null);
+                      stopAutoScroll();
                       const ids = dayTasks.map((t) => t.id);
                       const reordered = computeReorderedIds(ids, draggedId, targetId, pos);
                       if (reordered && onReorderTasks) {
-                        onReorderTasks(reordered);
+                        onReorderTasks(reordered, dateKey);
                       } else if (!ids.includes(draggedId) && onDropTask) {
                         onDropTask(draggedId, dateKey);
                       }
