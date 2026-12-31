@@ -231,8 +231,8 @@ export function CalendarView() {
     scheduleTask.mutate({ id: taskId, scheduledDate: targetDateKey });
   }
 
-  function handleReorderTasks(orderedIds: string[]) {
-    reorderTasks.mutate(orderedIds);
+  function handleReorderTasks(orderedIds: string[], date?: string) {
+    reorderTasks.mutate({ orderedIds, ...(date ? { date } : {}) });
   }
 
   const safeWeekStart = getWeekDays(currentDate)[0] ?? currentDate;
