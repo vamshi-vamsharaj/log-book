@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
+import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
 import {
+  computeContainerReorderDrop,
   computeReorderedIds,
   getMonthGrid,
   getTasksForDay,
@@ -23,7 +25,7 @@ interface MonthViewProps {
   onDateClick: (dateKey: string) => void;
   onAddTask?: (dateKey: string) => void;
   onDropTask?: (taskId: string, targetDateKey: string) => void;
-  onReorderTasks?: (orderedIds: string[]) => void;
+  onReorderTasks?: (orderedIds: string[], dateKey: string) => void;
 }
 
 export function MonthView({
@@ -39,6 +41,8 @@ export function MonthView({
   const today = localDateKey();
   const dates = useMemo(() => getMonthGrid(year, month), [year, month]);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const { containerRef, handleDragOver: handleScrollDragOver, stopAutoScroll } =
+    useDragAutoScroll<HTMLDivElement>();
 
   const weeks = useMemo(() => {
     const rows: string[][] = [];
@@ -69,10 +73,11 @@ export function MonthView({
     position: "before" | "after",
   ) {
     setDragOverDate(null);
+    stopAutoScroll();
     const currentIds = dayTasks.map((t) => t.id);
     const reordered = computeReorderedIds(currentIds, draggedId, targetId, position);
     if (reordered && onReorderTasks) {
-      onReorderTasks(reordered);
+      onReorderTasks(reordered, dateKey);
       return;
     }
     if (!currentIds.includes(draggedId) && onDropTask) {
@@ -82,7 +87,17 @@ export function MonthView({
 
   return (
     <div className="flex flex-1 flex-col min-h-0 overflow-hidden">
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div
+        ref={containerRef}
+        onDragOver={handleScrollDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            stopAutoScroll();
+          }
+        }}
+        onDrop={stopAutoScroll}
+        className="flex-1 min-h-0 overflow-auto overscroll-y-contain"
+      >
         <div className="flex min-w-[600px] flex-col">
           {/* Sticky day-of-week headers */}
           <div className="sticky top-0 z-10 grid grid-cols-7 border-b border-border bg-background">
@@ -126,13 +141,28 @@ export function MonthView({
                       onDrop={(e) => {
                         e.preventDefault();
                         setDragOverDate(null);
+                        stopAutoScroll();
                         const taskId = e.dataTransfer.getData("text/plain");
-                        if (taskId && onDropTask && !dayTasks.some((t) => t.id === taskId)) {
+                        if (!taskId) return;
+                        const currentIds = dayTasks.map((t) => t.id);
+                        if (currentIds.includes(taskId)) {
+                          const reordered = computeContainerReorderDrop(
+                            e.currentTarget,
+                            e.clientY,
+                            currentIds,
+                            taskId,
+                          );
+                          if (reordered && onReorderTasks) {
+                            onReorderTasks(reordered, dateKey);
+                          }
+                          return;
+                        }
+                        if (onDropTask) {
                           onDropTask(taskId, dateKey);
                         }
                       }}
                       className={cn(
-                        "group/cell flex min-w-0 flex-col border-r border-border last:border-r-0 min-h-[80px] p-1.5 cursor-pointer transition-colors",
+                        "group/cell flex min-w-0 flex-col border-r border-border last:border-r-0 min-h-[64px] p-1.5 cursor-pointer transition-colors",
                         !isCurrentMonth && "bg-muted/25",
                         isToday && "bg-primary/5",
                         isDraggingOver && "ring-2 ring-primary ring-inset bg-primary/10",
