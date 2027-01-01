@@ -43,6 +43,7 @@ function HorizonGoalSection({
   periodKey,
   subtitle,
   accent,
+  initialTasks,
   onOpenTask,
   onBreakDown,
 }: {
@@ -50,10 +51,11 @@ function HorizonGoalSection({
   periodKey: string;
   subtitle: string;
   accent: string;
+  initialTasks?: TaskDTO[];
   onOpenTask: (task: TaskDTO) => void;
   onBreakDown: (taskId: string) => void;
 }) {
-  const { data: tasks, isLoading } = usePeriodTasks(level, periodKey);
+  const { data: tasks, isLoading } = usePeriodTasks(level, periodKey, initialTasks);
   const createTask = useCreateTask(level, periodKey);
   const updateTask = useUpdateTask(level, periodKey);
   const [draft, setDraft] = useState("");
@@ -214,7 +216,11 @@ function HorizonGoalSection({
   );
 }
 
-export function GoalsView() {
+export function GoalsView({
+  initialTasksByLevel,
+}: {
+  initialTasksByLevel?: Partial<Record<PlanningLevel, TaskDTO[]>>;
+}) {
   const today = localDateKey();
   const [openTask, setOpenTask] = useState<TaskDTO | null>(null);
   const [breakDownTaskId, setBreakDownTaskId] = useState<string | null>(null);
@@ -228,6 +234,7 @@ export function GoalsView() {
           periodKey={periodKeyFor(horizon.level, today)}
           subtitle={horizon.subtitle}
           accent={horizon.accent}
+          initialTasks={initialTasksByLevel?.[horizon.level]}
           onOpenTask={setOpenTask}
           onBreakDown={setBreakDownTaskId}
         />
