@@ -38,58 +38,62 @@ export default async function DashboardPage() {
   const weekKey = periodKeyFor("WEEK", today);
   const monthKey = periodKeyFor("MONTH", today);
 
-  // 1. Fetch Today's Day Planner Tasks
-  const todayTasks = await db.task.findMany({
-    where: {
-      userId: user.id,
-      deletedAt: null,
-      level: "DAY",
-      periodKey: today,
-    },
-    include: {
-      subtasks: { orderBy: { order: "asc" } },
-    },
-    orderBy: [{ completed: "asc" }, { order: "asc" }, { createdAt: "desc" }],
-  });
-
-  // 2. Fetch Carry-Forward Tasks (Scheduled on a past date, still uncompleted)
-  const carryForwardTasks = await db.task.findMany({
-    where: {
-      userId: user.id,
-      deletedAt: null,
-      completed: false,
-      skippedAt: null,
-      level: "DAY",
-      scheduledDate: {
-        lt: today,
-        not: null,
+  // Run all Dashboard queries in a single parallel batch instead of sequential DB waterfalls
+  const [
+    todayTasks,
+    carryForwardTasks,
+    unscheduledTasks,
+    unscheduledTotalCount,
+    weekTasks,
+    monthTasks,
+    allBorrowerExpenses,
+  ] = await Promise.all([
+    db.task.findMany({
+      where: {
+        userId: user.id,
+        deletedAt: null,
+        level: "DAY",
+        periodKey: today,
       },
-    },
-    orderBy: { scheduledDate: "desc" },
-  });
-
-  // 3. Fetch Unscheduled Tasks in Holding Area (Backlog)
-  const unscheduledTasks = await db.task.findMany({
-    where: {
-      userId: user.id,
-      deletedAt: null,
-      completed: false,
-      scheduledDate: null,
-    },
-    orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-    take: 6,
-  });
-  const unscheduledTotalCount = await db.task.count({
-    where: {
-      userId: user.id,
-      deletedAt: null,
-      completed: false,
-      scheduledDate: null,
-    },
-  });
-
-  // 4. Fetch Multi-Horizon Goals (Week & Month)
-  const [weekTasks, monthTasks] = await Promise.all([
+      include: {
+        subtasks: { orderBy: { order: "asc" } },
+      },
+      orderBy: [{ completed: "asc" }, { order: "asc" }, { createdAt: "desc" }],
+    }),
+    db.task.findMany({
+      where: {
+        userId: user.id,
+        deletedAt: null,
+        completed: false,
+        skippedAt: null,
+        level: "DAY",
+        scheduledDate: {
+          lt: today,
+          not: null,
+        },
+      },
+      orderBy: { scheduledDate: "desc" },
+    }),
+    db.task.findMany({
+      where: {
+        userId: user.id,
+        deletedAt: null,
+        level: "DAY",
+        completed: false,
+        scheduledDate: null,
+      },
+      orderBy: [{ order: "asc" }, { createdAt: "desc" }],
+      take: 6,
+    }),
+    db.task.count({
+      where: {
+        userId: user.id,
+        deletedAt: null,
+        level: "DAY",
+        completed: false,
+        scheduledDate: null,
+      },
+    }),
     db.task.findMany({
       where: {
         userId: user.id,
@@ -108,13 +112,10 @@ export default async function DashboardPage() {
       },
       take: 3,
     }),
-  ]);
-
-  // 5. Fetch Expense Tracker stats & recent borrowers
-  const [expenseStats, allBorrowerExpenses] = await Promise.all([
-    expenseService.getExpenseStats(user.id),
     expenseService.listExpenses(user.id),
   ]);
+
+  const expenseStats = expenseService.computeExpenseStatsFromDTOs(allBorrowerExpenses);
   const borrowerExpenses = allBorrowerExpenses.slice(0, 5);
 
   // Derived metrics
