@@ -2,11 +2,13 @@
 
 import { Inbox, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { computeReorderedIds } from "@/features/calendar/utils";
+import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
+import { compareTasksForDate } from "@/lib/task-order";
+import { computeContainerReorderDrop, computeReorderedIds } from "@/features/calendar/utils";
 import { BreakDownDialog } from "@/features/tasks/components/break-down-dialog";
 import { MoveMenu } from "@/features/tasks/components/move-menu";
 import { PeriodHeader } from "@/features/tasks/components/period-header";
@@ -71,6 +73,14 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
     id: string;
     position: "before" | "after";
   } | null>(null);
+  const { containerRef, handleDragOver: handleScrollDragOver, stopAutoScroll } =
+    useDragAutoScroll<HTMLDivElement>();
+
+  const sortedTasks = useMemo(() => {
+    const list = tasks ?? [];
+    if (level !== "DAY") return list;
+    return [...list].sort((a, b) => compareTasksForDate(a, b, periodKey));
+  }, [tasks, level, periodKey]);
 
   useEffect(() => {
     const savedSidebar = window.localStorage.getItem("logbook:default-unscheduled-open");
@@ -98,12 +108,22 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
     e.preventDefault();
     setIsDragOver(false);
     setDropTarget(null);
+    stopAutoScroll();
     const taskId = e.dataTransfer.getData("text/plain");
     if (!taskId) return;
 
-    const currentIds = (tasks ?? []).map((t) => t.id);
+    const currentIds = sortedTasks.map((t) => t.id);
     if (currentIds.includes(taskId)) {
-      return; // Reordering inside the same list is handled on the row itself
+      const reordered = computeContainerReorderDrop(
+        e.currentTarget,
+        e.clientY,
+        currentIds,
+        taskId,
+      );
+      if (reordered) {
+        reorderTasks.mutate(reordered);
+      }
+      return;
     }
 
     if (level === "DAY") {
@@ -118,8 +138,9 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
   ) {
     setDropTarget(null);
     setIsDragOver(false);
+    stopAutoScroll();
 
-    const currentIds = (tasks ?? []).map((t) => t.id);
+    const currentIds = sortedTasks.map((t) => t.id);
     const reordered = computeReorderedIds(currentIds, draggedId, targetId, position);
     if (reordered) {
       reorderTasks.mutate(reordered);
@@ -132,9 +153,19 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
   }
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-1 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       {/* ── Main Planner Column ────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto min-w-0">
+      <div
+        ref={containerRef}
+        onDragOver={handleScrollDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            stopAutoScroll();
+          }
+        }}
+        onDrop={stopAutoScroll}
+        className="flex-1 overflow-y-auto overscroll-y-contain min-w-0"
+      >
         <div
           onDragOver={
             level === "DAY"
@@ -225,15 +256,15 @@ export function PlannerView({ level, periodKey }: PlannerViewProps) {
             </p>
           ) : null}
 
-          {!isLoading && !isError && (tasks ?? []).length === 0 ? (
+          {!isLoading && !isError && sortedTasks.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border/60 p-10 text-center">
               <p className="text-sm text-muted-foreground">Nothing here yet. Add your first task above.</p>
             </div>
           ) : null}
 
-          {(tasks ?? []).length > 0 ? (
+          {sortedTasks.length > 0 ? (
             <div className="space-y-0.5">
-              {(tasks ?? []).map((task) => (
+              {sortedTasks.map((task) => (
                 <TaskRowWithActions
                   key={task.id}
                   task={task}
@@ -312,6 +343,7 @@ function TaskRowWithActions({
 }) {
   return (
     <div
+      data-reorder-id={task.id}
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();
