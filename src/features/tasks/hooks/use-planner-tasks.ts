@@ -50,10 +50,15 @@ const keys = {
     ["recommendations", level, periodKey] as const,
 };
 
-export function usePeriodTasks(level: PlanningLevel, periodKey: string) {
+export function usePeriodTasks(
+  level: PlanningLevel,
+  periodKey: string,
+  initialData?: TaskDTO[],
+) {
   return useQuery({
     queryKey: keys.period(level, periodKey),
     queryFn: () => api.get<TaskDTO[]>(`/api/tasks?level=${level}&periodKey=${periodKey}`),
+    initialData,
   });
 }
 

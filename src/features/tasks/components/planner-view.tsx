@@ -32,6 +32,7 @@ import { LEVEL_TO_SLUG, currentPeriodKey, localDateKey, type PlanningLevel } fro
 interface PlannerViewProps {
   level: PlanningLevel;
   periodKey: string;
+  initialTasks?: TaskDTO[];
 }
 
 const LEVEL_COPY: Record<PlanningLevel, string> = {
@@ -52,18 +53,18 @@ function RowSkeleton() {
   );
 }
 
-export function PlannerView({ level, periodKey }: PlannerViewProps) {
+export function PlannerView({ level, periodKey, initialTasks }: PlannerViewProps) {
   const router = useRouter();
   const today = localDateKey();
   const todayKey = currentPeriodKey(level, today);
 
-  const { data: tasks, isLoading, isError } = usePeriodTasks(level, periodKey);
+  const { data: tasks, isLoading, isError } = usePeriodTasks(level, periodKey, initialTasks);
   const createTask = useCreateTask(level, periodKey);
   const updateTask = useUpdateTask(level, periodKey);
   const deleteTask = useDeleteTask(level, periodKey);
   const reorderTasks = useReorderTasks(level, periodKey);
 
-  const { data: unscheduledTasks } = useUnscheduledTasks();
+  const { data: unscheduledTasks } = useUnscheduledTasks(level === "DAY");
   const scheduleTask = useScheduleTask();
   const unscheduledCount = unscheduledTasks?.length ?? 0;
 
