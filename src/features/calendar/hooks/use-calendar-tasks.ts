@@ -352,11 +352,12 @@ export function useCalendarCreateTask() {
   });
 }
 
-export function useUnscheduledTasks() {
+export function useUnscheduledTasks(enabled = true) {
   return useQuery({
     queryKey: ["tasks", "unscheduled"],
     queryFn: () => api.get<TaskDTO[]>("/api/tasks/unscheduled"),
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 
