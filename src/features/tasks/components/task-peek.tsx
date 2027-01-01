@@ -19,6 +19,7 @@ import {
   type TaskDTO,
 } from "@/features/tasks/hooks/use-planner-tasks";
 import { localDateKey, type PlanningLevel } from "@/lib/period";
+import { getDaysCarried } from "@/lib/task-order";
 import { cn } from "@/lib/utils";
 
 interface TaskPeekProps {
@@ -174,7 +175,12 @@ export function TaskPeek({ task, level, periodKey, onClose }: TaskPeekProps) {
             <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>
-                Originally scheduled for <strong>{task.scheduledDate}</strong> was not completed and is carried forward.
+                Originally scheduled for <strong>{task.scheduledDate}</strong> was not completed and is carried forward
+                {(() => {
+                  const days = getDaysCarried(task.scheduledDate, localDateKey());
+                  return days > 0 ? ` (${days} ${days === 1 ? "day" : "days"})` : "";
+                })()}
+                .
               </span>
             </div>
           ) : null}

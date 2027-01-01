@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
+import { getDaysCarried } from "@/lib/task-order";
 import type { TaskDTO } from "@/features/tasks/hooks/use-planner-tasks";
 
 interface TaskRowProps {
@@ -58,6 +59,8 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
     (task.periodKey < today || (Boolean(task.scheduledDate) && task.scheduledDate! < today)) &&
     !task.completed &&
     !task.skippedAt;
+  const carriedFrom = task.scheduledDate ?? task.periodKey;
+  const daysCarried = isCarriedForward ? getDaysCarried(carriedFrom, today) : 0;
 
   const estimate = formatMinutes(task.estimatedMinutes);
   const subtaskProgress =
@@ -183,8 +186,15 @@ export function TaskRow({ task, onToggleComplete, onTitleCommit, onOpen }: TaskR
               </span>
             ) : null}
             {isCarriedForward ? (
-              <span className="rounded-full bg-amber-100 px-1.5 py-[1px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
-                carried over
+              <span
+                title={
+                  daysCarried > 0
+                    ? `Carried forward for ${daysCarried} ${daysCarried === 1 ? "day" : "days"} (from ${carriedFrom})`
+                    : "Carried forward"
+                }
+                className="rounded-full bg-amber-100 px-1.5 py-[1px] text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+              >
+                {daysCarried > 0 ? `carried ${daysCarried}d` : "carried over"}
               </span>
             ) : null}
           </div>

@@ -4,6 +4,7 @@ import { AlertCircle, Check, Clock, RotateCcw, SkipForward } from "lucide-react"
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { getDaysCarried } from "@/lib/task-order";
 import { formatDuration, formatTime, getSkipDateKey, isTaskCompletedOnDate, todayKey } from "@/features/calendar/utils";
 import {
   useCalendarUpdateTask,
@@ -73,6 +74,15 @@ export function CalendarTaskChip({
     !isCompletedOnCell &&
     !isSkipped;
 
+  const daysCarried =
+    isCarriedForward && task.scheduledDate && cellDate
+      ? getDaysCarried(task.scheduledDate, cellDate)
+      : 0;
+  const carriedLabel =
+    daysCarried > 0
+      ? `Carried forward for ${daysCarried} ${daysCarried === 1 ? "day" : "days"} (from ${task.originalDate})`
+      : `Carried over from ${task.originalDate}`;
+
   function handleToggleComplete(e: React.MouseEvent) {
     e.stopPropagation();
     const nextCompleted = !isCompletedOnCell;
@@ -104,6 +114,7 @@ export function CalendarTaskChip({
     <div
       role="button"
       tabIndex={0}
+      data-reorder-id={task.id}
       draggable
       onDragStart={(e) => {
         setIsDragging(true);
@@ -158,7 +169,7 @@ export function CalendarTaskChip({
         isOriginalPastUncompleted
           ? `${task.title} — Scheduled for ${task.scheduledDate}, not completed`
           : isCarriedForward
-            ? `${task.title} — Carried forward from ${task.originalDate}`
+            ? `${task.title} — ${carriedLabel}`
             : task.scheduledTime
               ? `${formatTime(task.scheduledTime)} · ${task.title}`
               : task.title
@@ -228,10 +239,10 @@ export function CalendarTaskChip({
             ) : null}
             {isCarriedForward ? (
               <span
-                title={`Carried over from ${task.originalDate}`}
+                title={carriedLabel}
                 className="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
               >
-                Carried
+                {daysCarried > 0 ? `Carried ${daysCarried}d` : "Carried"}
               </span>
             ) : null}
             {isSkipped && !isCompletedOnCell ? (
@@ -264,10 +275,10 @@ export function CalendarTaskChip({
 
             {isCarriedForward ? (
               <span
-                title={`Carried over from ${task.originalDate}`}
+                title={carriedLabel}
                 className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/50 dark:text-amber-400"
               >
-                carried over
+                {daysCarried > 0 ? `carried ${daysCarried}d` : "carried over"}
               </span>
             ) : null}
 
