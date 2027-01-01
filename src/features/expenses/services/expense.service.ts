@@ -291,6 +291,41 @@ export async function deleteRepayment(
   return toDTO(refreshed);
 }
 
+export function computeExpenseStatsFromDTOs(allRecords: ExpenseDTO[]): ExpenseStatsDTO {
+  let totalLent = 0;
+  let totalRecovered = 0;
+  let fullyRepaidCount = 0;
+  const activeDebtors = new Set<string>();
+
+  for (const record of allRecords) {
+    const lent = record.amount;
+    const repaid = record.repaidAmount;
+    const balance = record.remainingBalance;
+
+    if (record.type === "LENT") {
+      totalLent += lent;
+      totalRecovered += repaid;
+    }
+
+    if (repaid >= lent - 0.001 || balance <= 0.001) {
+      fullyRepaidCount += 1;
+    } else {
+      activeDebtors.add(record.personName.trim().toLowerCase());
+    }
+  }
+
+  const totalOutstanding = Math.max(0, Number((totalLent - totalRecovered).toFixed(2)));
+
+  return {
+    totalLent: Number(totalLent.toFixed(2)),
+    totalRecovered: Number(totalRecovered.toFixed(2)),
+    totalOutstanding,
+    activeDebtorsCount: activeDebtors.size,
+    totalTransactionsCount: allRecords.length,
+    fullyRepaidCount,
+  };
+}
+
 export async function getExpenseStats(userId: string): Promise<ExpenseStatsDTO> {
   const allRecords = await repo.listExpenses(userId);
 
