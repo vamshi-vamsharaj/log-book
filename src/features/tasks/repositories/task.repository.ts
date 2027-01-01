@@ -132,6 +132,22 @@ export async function listPeriodTasks(
   return filtered.sort((a, b) => compareTasksForDate(a, b, periodKey));
 }
 
+export function listMultiPeriodTasks(
+  userId: string,
+  periods: Array<{ level: PlanningLevel; periodKey: string }>,
+  tx: Tx = db,
+) {
+  if (periods.length === 0) return Promise.resolve([]);
+  return tx.task.findMany({
+    where: {
+      userId,
+      deletedAt: null,
+      OR: periods.map(({ level, periodKey }) => ({ level, periodKey })),
+    },
+    select: TASK_SELECT,
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+  });
+}
 
 export function listUnscheduledTasks(userId: string, tx: Tx = db) {
   return tx.task.findMany({

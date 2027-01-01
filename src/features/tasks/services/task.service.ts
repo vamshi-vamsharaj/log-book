@@ -222,6 +222,13 @@ export async function listPeriodTasks(
   return repo.listPeriodTasks(userId, level, periodKey, includeCompleted);
 }
 
+export async function listMultiPeriodTasks(
+  userId: string,
+  periods: Array<{ level: PlanningLevel; periodKey: string }>,
+) {
+  return repo.listMultiPeriodTasks(userId, periods);
+}
+
 export async function listUnscheduledTasks(userId: string) {
   return repo.listUnscheduledTasks(userId);
 }
