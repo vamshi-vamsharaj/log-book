@@ -15,8 +15,9 @@ import { useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
+import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
 import { useResizableWidth } from "@/hooks/use-resizable-width";
-import { computeReorderedIds, formatDuration } from "@/features/calendar/utils";
+import { computeContainerReorderDrop, computeReorderedIds, formatDuration } from "@/features/calendar/utils";
 import {
   useCalendarDeleteTask,
   useCalendarReorderTasks,
@@ -68,10 +69,13 @@ export function UnscheduledSidebar({
   const reorderTasks = useCalendarReorderTasks();
   const updateTask = useCalendarUpdateTask();
   const deleteTask = useCalendarDeleteTask();
+  const { containerRef, handleDragOver: handleScrollDragOver, stopAutoScroll } =
+    useDragAutoScroll<HTMLDivElement>();
 
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    handleScrollDragOver(e);
     if (!draggingId && !isDragOver) {
       setIsDragOver(true);
     }
@@ -81,6 +85,7 @@ export function UnscheduledSidebar({
     if (!e.currentTarget.contains(e.relatedTarget as Node)) {
       setIsDragOver(false);
       setDropTarget(null);
+      stopAutoScroll();
     }
   }
 
@@ -88,12 +93,22 @@ export function UnscheduledSidebar({
     e.preventDefault();
     setIsDragOver(false);
     setDropTarget(null);
+    stopAutoScroll();
     const taskId = e.dataTransfer.getData("text/plain");
     if (!taskId) return;
 
     const currentIds = (tasks ?? []).map((t) => t.id);
     if (currentIds.includes(taskId)) {
-      return; // Reorder handled on the target card
+      const reordered = computeContainerReorderDrop(
+        e.currentTarget,
+        e.clientY,
+        currentIds,
+        taskId,
+      );
+      if (reordered) {
+        reorderTasks.mutate(reordered);
+      }
+      return;
     }
 
     scheduleTask.mutate({ id: taskId, scheduledDate: null, scheduledTime: null });
@@ -242,7 +257,7 @@ export function UnscheduledSidebar({
       </div>
 
       {/* ── Tasks List ─────────────────────────────────────────────── */}
-      <div className="relative flex-1 overflow-y-auto p-3 space-y-2">
+      <div ref={containerRef} className="relative flex-1 overflow-y-auto overscroll-y-contain p-3 space-y-2">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-10 gap-2 text-xs text-muted-foreground">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
@@ -256,6 +271,7 @@ export function UnscheduledSidebar({
                 key={task.id}
                 role="button"
                 tabIndex={0}
+                data-reorder-id={task.id}
                 draggable
                 onDragStart={(e) => {
                   setDraggingId(task.id);
