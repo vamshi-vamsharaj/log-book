@@ -5,7 +5,18 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { localDateKey } from "@/lib/period";
-import { computeReorderedIds, getSkipDateKey, getTasksForDay, isTaskCompletedOnDate, formatTime, parseDateParts, FULL_WEEKDAY_LABELS, MONTH_NAMES } from "@/features/calendar/utils";
+import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
+import {
+  computeContainerReorderDrop,
+  computeReorderedIds,
+  getSkipDateKey,
+  getTasksForDay,
+  isTaskCompletedOnDate,
+  formatTime,
+  parseDateParts,
+  FULL_WEEKDAY_LABELS,
+  MONTH_NAMES,
+} from "@/features/calendar/utils";
 import { weekdayIndex } from "@/lib/period";
 import { CalendarTaskChip } from "@/features/calendar/components/calendar-task-chip";
 import type { CalendarTaskDTO } from "@/features/calendar/hooks/use-calendar-tasks";
@@ -16,20 +27,20 @@ interface DayViewProps {
   onTaskClick: (task: CalendarTaskDTO) => void;
   onAddTask: (dateKey: string) => void;
   onDropTask?: (taskId: string, targetDateKey: string) => void;
-  onReorderTasks?: (orderedIds: string[]) => void;
+  onReorderTasks?: (orderedIds: string[], dateKey: string) => void;
 }
 
 export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask, onReorderTasks }: DayViewProps) {
   const today = localDateKey();
   const isToday = dateKey === today;
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const { containerRef, handleDragOver: handleScrollDragOver, stopAutoScroll } =
+    useDragAutoScroll<HTMLDivElement>();
   const { year, month, day } = parseDateParts(dateKey);
   const dow = weekdayIndex(dateKey);
 
   const dayTasks = getTasksForDay(tasks, dateKey, today);
-  const scheduled = dayTasks.filter((t) => t.scheduledTime).sort((a, b) =>
-    (a.scheduledTime ?? "").localeCompare(b.scheduledTime ?? ""),
-  );
+  const scheduled = dayTasks.filter((t) => t.scheduledTime);
   const unscheduled = dayTasks.filter((t) => !t.scheduledTime);
 
   const isPast = dateKey < today;
@@ -101,26 +112,57 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask, on
       </div>
 
       <div
+        ref={containerRef}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           if (!isDraggingOver) setIsDraggingOver(true);
+          handleScrollDragOver(e);
         }}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) {
             setIsDraggingOver(false);
+            stopAutoScroll();
           }
         }}
         onDrop={(e) => {
           e.preventDefault();
           setIsDraggingOver(false);
+          stopAutoScroll();
           const taskId = e.dataTransfer.getData("text/plain");
-          if (taskId && onDropTask) {
+          if (!taskId) return;
+          const scheduledIds = scheduled.map((t) => t.id);
+          const unscheduledIds = unscheduled.map((t) => t.id);
+          if (unscheduledIds.includes(taskId)) {
+            const reordered = computeContainerReorderDrop(
+              e.currentTarget,
+              e.clientY,
+              unscheduledIds,
+              taskId,
+            );
+            if (reordered && onReorderTasks) {
+              onReorderTasks([...scheduledIds, ...reordered], dateKey);
+            }
+            return;
+          }
+          if (scheduledIds.includes(taskId)) {
+            const reordered = computeContainerReorderDrop(
+              e.currentTarget,
+              e.clientY,
+              scheduledIds,
+              taskId,
+            );
+            if (reordered && onReorderTasks) {
+              onReorderTasks([...reordered, ...unscheduledIds], dateKey);
+            }
+            return;
+          }
+          if (onDropTask) {
             onDropTask(taskId, dateKey);
           }
         }}
         className={cn(
-          "flex-1 overflow-y-auto px-6 py-4 space-y-6 transition-colors",
+          "flex-1 overflow-y-auto overscroll-y-contain px-6 py-4 space-y-6 transition-colors",
           isDraggingOver && "ring-2 ring-primary ring-inset bg-primary/5",
         )}
       >
@@ -137,7 +179,23 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask, on
                     {task.scheduledTime ? formatTime(task.scheduledTime) : null}
                   </div>
                   <div className="flex-1">
-                    <CalendarTaskChip task={task} cellDate={dateKey} onClick={onTaskClick} />
+                    <CalendarTaskChip
+                      task={task}
+                      cellDate={dateKey}
+                      onClick={onTaskClick}
+                      onChipDrop={(draggedId, targetId, pos) => {
+                        setIsDraggingOver(false);
+                        stopAutoScroll();
+                        const sIds = scheduled.map((t) => t.id);
+                        const uIds = unscheduled.map((t) => t.id);
+                        const reordered = computeReorderedIds(sIds, draggedId, targetId, pos);
+                        if (reordered && onReorderTasks) {
+                          onReorderTasks([...reordered, ...uIds], dateKey);
+                        } else if (!dayTasks.some((t) => t.id === draggedId) && onDropTask) {
+                          onDropTask(draggedId, dateKey);
+                        }
+                      }}
+                    />
                   </div>
                 </div>
               ))}
@@ -160,11 +218,13 @@ export function DayView({ dateKey, tasks, onTaskClick, onAddTask, onDropTask, on
                   onClick={onTaskClick}
                   onChipDrop={(draggedId, targetId, pos) => {
                     setIsDraggingOver(false);
-                    const ids = unscheduled.map((t) => t.id);
-                    const reordered = computeReorderedIds(ids, draggedId, targetId, pos);
+                    stopAutoScroll();
+                    const sIds = scheduled.map((t) => t.id);
+                    const uIds = unscheduled.map((t) => t.id);
+                    const reordered = computeReorderedIds(uIds, draggedId, targetId, pos);
                     if (reordered && onReorderTasks) {
-                      onReorderTasks(reordered);
-                    } else if (!ids.includes(draggedId) && onDropTask) {
+                      onReorderTasks([...sIds, ...reordered], dateKey);
+                    } else if (!dayTasks.some((t) => t.id === draggedId) && onDropTask) {
                       onDropTask(draggedId, dateKey);
                     }
                   }}
