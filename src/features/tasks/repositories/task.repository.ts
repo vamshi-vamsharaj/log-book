@@ -69,52 +69,55 @@ export async function listPeriodTasks(
   includeCompleted: boolean,
   tx: Tx = db,
 ) {
+  if (level !== "DAY") {
+    return tx.task.findMany({
+      where: {
+        userId,
+        level,
+        periodKey,
+        deletedAt: null,
+        ...(includeCompleted ? {} : { completed: false }),
+      },
+      select: TASK_SELECT,
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
   const today = localDateKey();
-  const isViewingTodayDayPlanner = level === "DAY" && periodKey === today;
+  const isViewingTodayDayPlanner = periodKey === today;
   const periodCutoff = new Date(`${addDays(periodKey, -1)}T00:00:00.000Z`);
 
   const rows = await tx.task.findMany({
     where: {
       userId,
-      level,
+      level: "DAY",
       deletedAt: null,
-      ...(level === "DAY" ? { scheduledDate: { not: null } } : {}),
-      ...(level === "DAY"
-        ? {
-            OR: [
-              { periodKey, ...(includeCompleted ? {} : { completed: false }) },
-              ...(isViewingTodayDayPlanner
-                ? [
-                    {
-                      periodKey: { lt: today },
-                      completed: false,
-                      OR: [{ skippedAt: null }, { skippedAt: { gte: periodCutoff } }],
-                    },
-                  ]
-                : []),
-              ...(includeCompleted
-                ? [
-                    {
-                      periodKey: { lt: periodKey },
-                      completed: true,
-                      completedAt: { gte: periodCutoff },
-                    },
-                  ]
-                : []),
-            ],
-          }
-        : {
-            periodKey,
-            ...(includeCompleted ? {} : { completed: false }),
-          }),
+      scheduledDate: { not: null },
+      OR: [
+        { periodKey, ...(includeCompleted ? {} : { completed: false }) },
+        ...(isViewingTodayDayPlanner
+          ? [
+              {
+                periodKey: { lt: today },
+                completed: false,
+                OR: [{ skippedAt: null }, { skippedAt: { gte: periodCutoff } }],
+              },
+            ]
+          : []),
+        ...(includeCompleted
+          ? [
+              {
+                periodKey: { lt: periodKey },
+                completed: true,
+                completedAt: { gte: periodCutoff },
+              },
+            ]
+          : []),
+      ],
     },
     select: TASK_SELECT,
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
   });
-
-  if (level !== "DAY") {
-    return rows;
-  }
 
   const filtered = rows.filter((row) => {
     if (row.periodKey >= periodKey) return true;
@@ -128,6 +131,7 @@ export async function listPeriodTasks(
 
   return filtered.sort((a, b) => compareTasksForDate(a, b, periodKey));
 }
+
 
 export function listUnscheduledTasks(userId: string, tx: Tx = db) {
   return tx.task.findMany({
